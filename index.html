@@ -525,7 +525,7 @@ addEventListener("pagehide",()=>cloudFlush());
 
 /* ---------- profiel en schakelaars ----------
    config/profile = {name, nick, inspector, babyJokes, hellos[], liftBadges[], features{...}} (enkel de coach schrijft) */
-const FEATURES={pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false};
+const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false};
 let ORIG=null;
 function applyProfile(p){
   if(!ORIG)ORIG={HELLOS:HELLOS.slice(),QUOTES:QUOTES.slice(),TEASE_SURPRISE:TEASE_SURPRISE.slice(),GIFT_SHAKE:GIFT_SHAKE.slice()};
@@ -558,6 +558,7 @@ function e1rm(w,r){return r>0?w*(1+r/30):0}
 function weekStart(d){const x=new Date(d);const day=(x.getDay()+6)%7;x.setHours(0,0,0,0);x.setDate(x.getDate()-day);return x.getTime()}
 function nextWeek(ms){return weekStart(ms+10*864e5)}
 function monthKey(ms){const d=new Date(ms+3*864e5);return d.getFullYear()*12+d.getMonth()}
+function fmtDateY(ms){return new Date(ms).toLocaleDateString(mode==="coach"?"nl-BE":"en-GB",{day:"numeric",month:"short",year:"numeric"})}
 function fmtDate(ms){return new Date(ms).toLocaleDateString(mode==="coach"?"nl-BE":"en-GB",{weekday:"short",day:"numeric",month:"short"})}
 function daysAgo(ms){return Math.floor((weekStartDay(Date.now())-weekStartDay(ms))/864e5)}
 function weekStartDay(ms){const x=new Date(ms);x.setHours(0,0,0,0);return x.getTime()}
@@ -973,7 +974,8 @@ function renderProgress(m){
   ${F.badges?`<section class="card"><div class="row between"><h3>Badges</h3><span class="muted small">${got} of ${bs.length}</span></div>
     <div class="badges">${bs.map(b=>`<div class="badge ${b.got?"got":""}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="muted small">${b.got?esc(b.desc):b.unit==="kg"?`best ${fmtKg(b.p[0])} kg`:b.unit==="leg"?"keep lifting…":`${Math.min(b.p[0],b.p[1])} / ${b.p[1]}`}</span></div>`).join("")}</div></section>`:""}
   ${F.pets?`<section class="card"><div class="row between"><h3>Buddy album</h3><span class="muted small">${foundPets().size} of ${PETS.length} found</span></div><p class="muted small" style="margin:0">Every set you finish brings a buddy. Rare ones sparkle ✨, legendary ones are very, very rare 👑.</p>${albumHTML()}</section>`:""}
-  <section class="card"><h3>Personal records</h3>${recList.length?`<div class="prwall">${recList.map(r=>`<div class="pr ${daysAgo(r.t)<7?"fresh":""}"><span class="muted small">${esc(r.name)}</span><b>${fmtKg(r.w)} kg × ${r.r}</b><span class="muted small">${daysAgo(r.t)<7?"🏅 new this week":fmtDate(r.t)}</span></div>`).join("")}</div>`:`<p class="muted small" style="margin:0">Your heaviest sets show up here after your first workout. Beat them to earn a 🏅.</p>`}</section>
+  ${F.charts?chartsHTML():""}
+  <section class="card"><h3>Personal records</h3>${recList.length?`<div class="prwall">${recList.map(r=>`<div class="pr ${daysAgo(r.t)<7?"fresh":""}"><span class="muted small">${esc(r.name)}</span><b>${fmtKg(r.w)} kg × ${r.r}</b><span class="muted small">${daysAgo(r.t)<7?"🏅 new this week":fmtDateY(r.t)}</span></div>`).join("")}</div>`:`<p class="muted small" style="margin:0">Your heaviest sets show up here after your first workout. Beat them to earn a 🏅.</p>`}</section>
   <section class="card"><h3>Finished workouts</h3>${sessions.length?sessions.slice(0,30).map(s=>`<div class="row between" style="border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:nowrap"><span style="min-width:0"><b>${esc(s.workoutName||s.workout)}</b><br><span class="muted small">${fmtDate(s.finishedAt)} · ${(s.sets||[]).filter(x=>x.done).length} sets${s.volume?" · "+fmtBig(s.volume)+" kg":""}${s.prs&&s.prs.length?" · 🏅"+s.prs.length:""}</span>${s.reaction?`<br><span class="small">${esc(s.reaction.emoji||"")} ${esc(s.reaction.text||"")}</span>`:""}</span>${s.feel?`<span class="pill ${s.feel==="Tough"?"warn":s.feel==="Easy"?"good":""}">${esc(s.feel)}</span>`:""}</div>`).join(""):`<p class="muted small" style="margin:0">Nothing yet. Your first workout will show up here.</p>`}</section>`;
 }
 function liftSummary(){
@@ -1019,6 +1021,36 @@ async function sendFeedback(){
   try{await db.collection("feedback").add({about:fbDraft.about,text:t.slice(0,2000),at:Date.now(),by:me||null});fbDraft={about:"My program",text:""};toast("Thank you! Paul will look at it 💌")}
   catch(e){toast("Couldn't send. Try again.")}
   sending=false;render();
+}
+let chartRange=(()=>{try{return localStorage.getItem("training-chart-range:"+SCOPE)||"year"}catch(e){return "year"}})();
+function chartsHTML(){
+  const since=chartRange==="month"?Date.now()-30*864e5:chartRange==="year"?Date.now()-365*864e5:0;
+  const names={};Object.values(workouts()).forEach(w=>(w.exercises||[]).forEach(e=>{const k=e.lift||e.id;if(!names[k])names[k]=LIFTN[e.lift]||e.name}));
+  const order=Object.keys(names);
+  const series={};
+  sessions.slice().reverse().forEach(s=>{if(s.finishedAt<since)return;(s.sets||[]).forEach(x=>{if(!x.done)return;const k=lkey(x);if(!names[k])return;const r=parseInt(x.r)||0,w=num(x.w);if(!w||r<1||r>10)return;const e=e1rm(w,r);const L=series[k]||(series[k]=[]);const last=L[L.length-1];if(last&&last.s===s.id){if(e>last.v)last.v=e}else L.push({s:s.id,t:s.finishedAt,v:e})})});
+  const keys=order.filter(k=>(series[k]||[]).length>=2);
+  const seg=[["month","30 days"],["year","1 year"],["all","All"]].map(([k,l])=>`<button class="chip ${chartRange===k?"on":""}" data-act="crange:${k}">${l}</button>`).join("");
+  return `<section class="card"><div class="row between"><h3>Getting stronger 📈</h3></div><div class="row">${seg}</div>
+    <p class="muted small" style="margin:0">Your estimated max: what your best set says you could lift once.</p>
+    ${keys.length?keys.map(k=>miniChart(names[k],series[k])).join(""):`<p class="muted small" style="margin:0">Not enough workouts in this period yet.</p>`}</section>`;
+}
+function miniChart(name,pts){
+  const W=320,H=110,P=26;const t0=pts[0].t,t1=pts[pts.length-1].t;
+  let lo=Math.min(...pts.map(p=>p.v)),hi=Math.max(...pts.map(p=>p.v));if(hi-lo<5){lo-=2.5;hi+=2.5}
+  const x=t=>P+(W-P-8)*((t-t0)/Math.max(1,t1-t0)),y=v=>8+(H-30)*(1-(v-lo)/(hi-lo));
+  const d=pts.map((p,i)=>`${i?"L":"M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+  const last=pts[pts.length-1],best=Math.max(...pts.map(p=>p.v));
+  const f=ms=>new Date(ms).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"});
+  return `<div><div class="row between"><b>${esc(name)}</b><span class="muted small">now ≈ ${fmtKg(Math.round(last.v*2)/2)} kg · best ${fmtKg(Math.round(best*2)/2)}</span></div>
+  <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(name)} estimated max over time" style="display:block">
+    <line x1="${P}" x2="${W-8}" y1="${y(hi)}" y2="${y(hi)}" stroke="var(--line)"/><line x1="${P}" x2="${W-8}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>
+    <text x="0" y="${y(hi)+4}" font-size="10" fill="var(--muted)">${Math.round(hi)}</text><text x="0" y="${y(lo)+4}" font-size="10" fill="var(--muted)">${Math.round(lo)}</text>
+    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.length<=40?pts.map(p=>`<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2.5" fill="var(--accent)"/>`).join(""):""}
+    <circle cx="${x(last.t)}" cy="${y(last.v)}" r="4.5" fill="var(--accent)"/>
+    <text x="${P}" y="${H-4}" font-size="10" fill="var(--muted)">${f(t0)}</text><text x="${W-8}" y="${H-4}" font-size="10" fill="var(--muted)" text-anchor="end">${f(t1)}</text>
+  </svg></div>`;
 }
 /* ---------- coach ---------- */
 function renderCoach(m){
@@ -1208,6 +1240,7 @@ document.addEventListener("click",e=>{
   else if(a==="pscore"){painDraft.score=+x;render()}
   else if(a==="pcancel"){painFor=null;render()}
   else if(a==="psend")sendPain();
+  else if(a==="crange"){chartRange=x;try{localStorage.setItem("training-chart-range:"+SCOPE,x)}catch(e){}render()}
   else if(a==="fbsend")sendFeedback();
   else if(a==="shake"){let l;do{l=GIFT_SHAKE[(Math.random()*GIFT_SHAKE.length)|0]}while(l===shakeLine);shakeLine=l;render();const g=document.querySelector(".gift");if(g){g.classList.remove("wig");void g.offsetWidth;g.classList.add("wig")}}
   else if(a==="pick"){chosen=x;render()}
