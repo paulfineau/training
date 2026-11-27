@@ -64,8 +64,10 @@ const FEATURES = [
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const P = new URLSearchParams(location.search);
-if (P.get("k")) { try { localStorage.setItem("training-coach:key", P.get("k")); } catch (e) {} history.replaceState(null, "", location.pathname); }
+if (P.get("k")) { try { localStorage.setItem("training-coach:key", P.get("k")); } catch (e) {} }
 const KEY = (() => { try { return localStorage.getItem("training-coach:key") || ""; } catch (e) { return ""; } })();
+// Sleutel in de adresbalk houden, zodat een snelkoppeling op het beginscherm werkt
+if (KEY && !P.get("k")) try { history.replaceState(null, "", location.pathname + "?k=" + encodeURIComponent(KEY)); } catch (e) {}
 let athletes = [], data = {}, sel = null, tab = "overzicht", err = null, newAth = { naam: "", busy: false, res: null }, drafts = {};
 
 function post(b) {

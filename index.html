@@ -181,12 +181,14 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute
   function lsGet(k, d) { try { var v = localStorage.getItem(LSP + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) {} }
   var P = new URLSearchParams(location.search);
-  if (P.get("k")) {
-    lsSet("key", P.get("k")); lsSet("ath", P.get("ath") || "");
-    P.delete("k"); P.delete("ath");
-    var q = P.toString(); history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
-  }
+  // De sleutel blijft in de adresbalk staan: zo bevat een snelkoppeling op het beginscherm de sleutel
+  // (iOS geeft een app op het beginscherm een eigen, lege opslag).
+  if (P.get("k")) { lsSet("key", P.get("k")); lsSet("ath", P.get("ath") || ""); }
   var KEY = lsGet("key", ""), ATH = lsGet("ath", "");
+  if (KEY && !P.get("k")) {
+    P.set("k", KEY); if (ATH) P.set("ath", ATH);
+    try { history.replaceState(null, "", location.pathname + "?" + P.toString() + location.hash); } catch (e) {}
+  }
   // Alles wat hierna bewaard wordt, hoort bij deze sleutel + atleet (meerdere atleten op één toestel kan)
   LSP = "training:" + KEY.slice(0, 8) + ":" + ATH + ":";
   window.__TRAINING = { scope: KEY.slice(0, 8) + ":" + ATH, naam: (lsGet("me", null) || {}).naam || "" };
