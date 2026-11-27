@@ -358,7 +358,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute
 <script>
 (function(){
 let ATHLETE=(window.__TRAINING&&window.__TRAINING.naam)||"",NICK=ATHLETE,INSP="Inspector "+ATHLETE;
-let PROFILE={},F={};
+let PROFILE={},F={},COACHN="Paul";
 let HELLOS=["Hi Baby 👶","Hey there, Baby","Welcome back, Baby","Good to see you, Baby","Inspector Baby reporting","Baby is in the building"];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -529,7 +529,7 @@ const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,conf
 let ORIG=null;
 function applyProfile(p){
   if(!ORIG)ORIG={HELLOS:HELLOS.slice(),QUOTES:QUOTES.slice(),TEASE_SURPRISE:TEASE_SURPRISE.slice(),GIFT_SHAKE:GIFT_SHAKE.slice()};
-  PROFILE=p||{};F=Object.assign({},FEATURES,PROFILE.features||{});
+  PROFILE=p||{};F=Object.assign({},FEATURES,PROFILE.features||{});COACHN=PROFILE.coach||"Paul";if(COACHN!=="Paul")coachNames(document.body);
   ATHLETE=PROFILE.name||(window.__TRAINING&&window.__TRAINING.naam)||ATHLETE||"";
   NICK=PROFILE.nick||ATHLETE;INSP=PROFILE.inspector||("Inspector "+NICK);
   const sub=t=>t.replace(/Inspector Baby/g,INSP).replace(/\bBaby\b/g,NICK);
@@ -541,6 +541,14 @@ function applyProfile(p){
   }
   document.title=ATHLETE?ATHLETE+"'s Training":"Training";
 }
+/* Alle teksten van de app noemen de coach "Paul"; heeft het profiel een andere naam, dan wordt die getoond. */
+function coachNames(root){
+  if(!root||COACHN==="Paul")return;const re=/\bPaul\b/g;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode())){if(n.parentNode&&/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName))continue;if(re.test(n.nodeValue)){re.lastIndex=0;n.nodeValue=n.nodeValue.replace(re,COACHN)}re.lastIndex=0}
+  if(root.querySelectorAll)root.querySelectorAll("[placeholder],[aria-label]").forEach(el=>["placeholder","aria-label"].forEach(a=>{const v=el.getAttribute(a);if(v&&/\bPaul\b/.test(v))el.setAttribute(a,v.replace(/\bPaul\b/g,COACHN))}));
+}
+new MutationObserver(ms=>{if(COACHN==="Paul")return;ms.forEach(m=>{if(m.type==="characterData")coachNames(m.target.parentNode);else m.addedNodes.forEach(x=>coachNames(x.nodeType===3?x.parentNode:x))})}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 /* ---------- bonusoefening (kies er één) ---------- */
 function isBonus(ex){return !!(F.bonus&&ex&&ex.bonus)}
 function mainEx(w){return (w&&w.exercises||[]).filter(ex=>!isBonus(ex))}
