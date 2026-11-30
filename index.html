@@ -69,6 +69,7 @@ main{display:flex;flex-direction:column;gap:14px;padding-top:4px}
 .sug{font-size:13px}
 .sets{display:grid;grid-template-columns:28px 1fr 1fr 48px;gap:8px;align-items:center}
 .sets .h{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.histrow{border-bottom:1px solid var(--line);padding-bottom:8px;display:flex;flex-direction:column;gap:8px}.histd{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px 2px}.histex{display:flex;flex-direction:column;gap:1px}
 .sets .rir{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 4px 36px}.sets .rir .chip{padding:4px 10px}.warm{display:flex;flex-direction:column;gap:6px}
 .sets .n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .field{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);padding:0 10px}
@@ -373,7 +374,7 @@ let db=null,user=null,me=null,isOwner=false,canWrite=null;
 let lastPetId=null,petTimer=null,shakeLine="";
 let live=null,draft=null,sessions=[],rewards=[],gotLive=false,gotSessions=false,stale=false,dbErr=null,noDb=false;
 let mode="athlete",view="home",preview=false;
-let chosen=null,active=null,finishing=false,confirmDiscard=false,openSess=null,saving=false,noteDraft=null;
+let histN=30,chosen=null,active=null,finishing=false,confirmDiscard=false,openSess=null,saving=false,noteDraft=null;
 let restEnd=0,restTimer=null,summary=null,seenReact=0;
 let rwForm={title:"",n:"12",surprise:false,h1:"",h2:""},reactDraft={};
 
@@ -991,7 +992,15 @@ function renderProgress(m){
   ${F.pets?`<section class="card"><div class="row between"><h3>Buddy album</h3><span class="muted small">${foundPets().size} of ${PETS.length} found</span></div><p class="muted small" style="margin:0">Every set you finish brings a buddy. Rare ones sparkle ✨, legendary ones are very, very rare 👑.</p>${albumHTML()}</section>`:""}
   ${F.charts?chartsHTML():""}
   <section class="card"><h3>Personal records</h3>${recList.length?`<div class="prwall">${recList.map(r=>`<div class="pr ${daysAgo(r.t)<7?"fresh":""}"><span class="muted small">${esc(r.name)}</span><b>${fmtKg(r.w)} kg × ${r.r}</b><span class="muted small">${daysAgo(r.t)<7?"🏅 new this week":fmtDateY(r.t)}</span></div>`).join("")}</div>`:`<p class="muted small" style="margin:0">Your heaviest sets show up here after your first workout. Beat them to earn a 🏅.</p>`}</section>
-  <section class="card"><h3>Finished workouts</h3>${sessions.length?sessions.slice(0,30).map(s=>`<div class="row between" style="border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:nowrap"><span style="min-width:0"><b>${esc(s.workoutName||s.workout)}</b><br><span class="muted small">${fmtDate(s.finishedAt)} · ${(s.sets||[]).filter(x=>x.done).length} sets${s.volume?" · "+fmtBig(s.volume)+" kg":""}${s.prs&&s.prs.length?" · 🏅"+s.prs.length:""}</span>${s.reaction?`<br><span class="small">${esc(s.reaction.emoji||"")} ${esc(s.reaction.text||"")}</span>`:""}</span>${s.feel?`<span class="pill ${s.feel==="Tough"?"warn":s.feel==="Easy"?"good":""}">${esc(s.feel)}</span>`:""}</div>`).join(""):`<p class="muted small" style="margin:0">Nothing yet. Your first workout will show up here.</p>`}</section>`;
+  <section class="card"><div class="row between"><h3>Finished workouts</h3><span class="muted small">tap one to see your sets</span></div>${sessions.length?sessions.slice(0,histN).map(histItem).join("")+(sessions.length>histN?`<button class="btn small quiet" data-act="hmore" style="align-self:flex-start">Show more (${sessions.length-histN} older)</button>`:""):`<p class="muted small" style="margin:0">Nothing yet. Your first workout will show up here.</p>`}</section>`;
+}
+function histItem(s){
+  const open=openSess===s.id;const sets=(s.sets||[]).filter(x=>x.done);const byEx=[];const ix={};
+  sets.forEach(x=>{const k=x.ex||x.name;if(!(k in ix)){ix[k]=byEx.length;byEx.push({name:x.name||x.ex,xs:[]})}byEx[ix[k]].xs.push(x)});
+  const prk=new Set((s.prs||[]).map(p=>(p.name||"")+":"+p.w+":"+p.r));
+  const head=`<button class="sess" data-act="open:${esc(s.id)}" aria-expanded="${open}"><div class="row between" style="flex-wrap:nowrap"><span style="min-width:0"><b>${esc(s.workoutName||s.workout)}</b><br><span class="muted small">${fmtDateY(s.finishedAt)} · ${sets.length} sets${s.volume?" · "+fmtBig(s.volume)+" kg":""}${s.prs&&s.prs.length?" · 🏅"+s.prs.length:""}</span>${s.reaction?`<br><span class="small">${esc(s.reaction.emoji||"")} ${esc(s.reaction.text||"")}</span>`:""}</span><span class="row" style="flex-wrap:nowrap">${s.feel?`<span class="pill ${s.feel==="Tough"?"warn":s.feel==="Easy"?"good":""}">${esc(s.feel)}</span>`:""}<span class="muted">${open?"▾":"▸"}</span></span></div></button>`;
+  const body=open?`<div class="histd">${byEx.length?byEx.map(e=>`<div class="histex"><b class="small">${esc(e.name)}</b><span class="small">${e.xs.map(x=>`${fmtKg(+x.w||0)} × ${esc(x.r)}${x.rir!=null?` <span class="muted">(${x.rir>=3?"3+":x.rir} left)</span>`:""}${prk.has((x.name||"")+":"+(+x.w)+":"+(+x.r))?" 🏅":""}`).join(" · ")}</span></div>`).join(""):`<p class="muted small" style="margin:0">No sets saved.</p>`}${s.lastSetSec!=null?`<p class="muted small" style="margin:0">Training time ${fmtDur(s.lastSetSec)}</p>`:""}${s.note?`<p class="small" style="margin:0">“${esc(s.note)}”</p>`:""}</div>`:"";
+  return `<div class="histrow">${head}${body}</div>`;
 }
 function liftSummary(){
   const L=[["squat","Squat"],["bench","Bench"],["deadlift","Deadlift"]];
@@ -1287,6 +1296,7 @@ document.addEventListener("click",e=>{
   else if(a==="discard-no"){confirmDiscard=false;render()}
   else if(a==="discard-now"){active=null;persist(true);confirmDiscard=false;finishing=false;view="home";render()}
   else if(a==="open"){openSess=openSess===x?null:x;render()}
+  else if(a==="hmore"){histN+=30;render()}
   else if(a==="remoji"){const s=sessions.find(q=>q.id===x);const rd=reactDraft[x]||(reactDraft[x]={emoji:s&&s.reaction&&s.reaction.emoji||"",text:s&&s.reaction&&s.reaction.text||""});rd.emoji=rd.emoji===y?"":y;render()}
   else if(a==="rsave")saveReaction(x);
   else if(a==="rw-add")addReward();
