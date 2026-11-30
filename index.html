@@ -1029,6 +1029,7 @@ async function sendPain(){
   sending=false;render();
 }
 /* ---------- feedback ---------- */
+const FBST={"Gelezen":"Read","Aangepast":"Done","Komt eraan":"Coming soon","Niet aangepast":"Not changed","Niets mee doen":"Won't do"};
 function renderFeedback(m){
   const topics=["The app","My program"].concat([...new Set(Object.values(workouts()).flatMap(w=>(w.exercises||[]).map(e=>"Exercise: "+e.name)))]).concat(["Something else"]);
   const mine=feedback.slice().sort((a,b)=>(b.at||0)-(a.at||0));
@@ -1036,7 +1037,7 @@ function renderFeedback(m){
     <label class="small"><b>About</b></label><select id="fbabout">${topics.map(t=>`<option ${fbDraft.about===t?"selected":""}>${esc(t)}</option>`).join("")}</select>
     <textarea id="fbtext" placeholder="Too long, too easy, I hate this exercise, the button is too small…">${esc(fbDraft.text)}</textarea>
     <div class="row"><button class="btn" data-act="fbsend" ${fbDraft.text.trim()&&!sending?"":"disabled"}>Send</button><button class="btn quiet" data-act="tab:home">Back</button></div></section>
-    ${mine.length?`<section class="card"><h3>Earlier</h3>${mine.map(f=>`<div style="border-top:1px solid var(--line);padding-top:8px"><span class="muted small">${fmtDate(f.at)} · ${esc(f.about)}${f.status?` · <span class="pill good">${esc(f.status)}</span>`:""}</span><p style="margin:4px 0">${esc(f.text)}</p>${f.reply?`<div class="note card" style="padding:10px"><b>Paul:</b> ${esc(f.reply)}</div>`:""}</div>`).join("")}</section>`:""}`;
+    ${mine.length?`<section class="card"><h3>Earlier</h3>${mine.map(f=>`<div style="border-top:1px solid var(--line);padding-top:8px"><span class="muted small">${fmtDate(f.at)} · ${esc(f.about)}${f.status?` · <span class="pill ${/Niet|Niets/.test(f.status)?"":"good"}">${esc(FBST[f.status]||f.status)}</span>`:""}</span><p style="margin:4px 0">${esc(f.text)}</p>${f.reply?`<div class="note card" style="padding:10px"><b>Paul:</b> ${esc(f.reply)}</div>`:""}</div>`).join("")}</section>`:""}`;
 }
 async function sendFeedback(){
   const t=fbDraft.text.trim();if(!t)return;

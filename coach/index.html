@@ -111,7 +111,7 @@ function stats(d) {
   const last4 = real.filter(s => s.finishedAt >= wk - 21 * 864e5).length;
   const noReact = real.filter(s => !s.reaction && Date.now() - s.finishedAt < 14 * 864e5).length;
   const painNew = d.pain.filter(p => Date.now() - p.at < 14 * 864e5);
-  const fbOpen = d.feedback.filter(f => !f.reply);
+  const fbOpen = d.feedback.filter(f => !f.reply && !f.status);
   const prs = real.filter(s => Date.now() - s.finishedAt < 14 * 864e5).reduce((n, s) => n + (s.prs || []).length, 0);
   return { real, thisWeek, last4, noReact, painNew, fbOpen, prs, last: real[0] };
 }
@@ -153,7 +153,7 @@ function renderAthlete(m) {
     const dr = drafts[f.id] || { reply: f.reply || "", status: f.status || "" };
     return `<div class="item"><div class="row between"><b>${esc(f.about)}</b><span class="muted small">${fmtD(f.at)}</span></div><p style="margin:0">${esc(f.text)}</p>
       <textarea data-reply="${esc(f.id)}" placeholder="Jouw antwoord (${esc(a.naam)} ziet dit in de app)">${esc(dr.reply)}</textarea>
-      <div class="row"><select data-status="${esc(f.id)}" style="width:auto">${["", "Gelezen", "Aangepast", "Komt eraan", "Niet aangepast"].map(o => `<option ${dr.status === o ? "selected" : ""} value="${o}">${o || "Status…"}</option>`).join("")}</select><button class="btn small" data-act="reply:${esc(f.id)}">Bewaren</button>${f.reply ? `<span class="pill good">beantwoord</span>` : ""}</div></div>`;
+      <div class="row"><select data-status="${esc(f.id)}" style="width:auto">${["", "Gelezen", "Aangepast", "Komt eraan", "Niet aangepast", "Niets mee doen"].map(o => `<option ${dr.status === o ? "selected" : ""} value="${o}">${o || "Status…"}</option>`).join("")}</select><button class="btn small" data-act="reply:${esc(f.id)}">Bewaren</button>${f.reply ? `<span class="pill good">beantwoord</span>` : ""}</div></div>`;
   }).join("") : `<p class="muted small" style="margin:0">Nog geen feedback.</p>`}</section>`;
   if (tab === "schakelaars") {
     const f = features(d);
