@@ -575,7 +575,8 @@ function weekStartDay(ms){const x=new Date(ms);x.setHours(0,0,0,0);return x.getT
 function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3000)}
 function workouts(){return live&&live.workouts?live.workouts:{}}
 function order(){return live&&Array.isArray(live.order)?live.order.filter(k=>workouts()[k]):Object.keys(workouts())}
-function blockSessions(){return sessions.filter(s=>!live||!live.block||s.block===live.block)}
+function cont(){return !!(live&&live.continuous)}
+function blockSessions(){if(cont())return sessions;return sessions.filter(s=>!live||!live.block||s.block===live.block)}
 function nextKey(){const o=order();if(!o.length)return null;const last=blockSessions()[0];if(!last)return o[0];const i=o.indexOf(last.workout);return o[(i+1)%o.length]}
 function lastFor(exId){for(const s of sessions){const sets=(s.sets||[]).filter(x=>x.ex===exId&&x.done&&+x.w>0);if(sets.length)return{s,sets}}return null}
 function suggest(ex){
@@ -642,7 +643,7 @@ function badges(){
     {icon:"👑",name:"50 workouts",desc:"Queen of the gym",got:n>=50,p:[n,50]},
     {icon:"🔥",name:"4-week streak",desc:"A month on target",got:si.best>=4,p:[si.streak,4],unit:"weeks"},
     {icon:"💎",name:"8-week streak",desc:"Two months on target",got:si.best>=8,p:[si.streak,8],unit:"weeks"},
-    {icon:"🎓",name:"Block complete",desc:`${blockTarget} workouts in this block`,got:bn>=blockTarget,p:[bn,blockTarget]},
+    ...(cont()?[{icon:"🎓",name:"100 workouts",desc:"Unstoppable",got:n>=100,p:[n,100]},{icon:"🏆",name:"200 workouts",desc:"A true lifter",got:n>=200,p:[n,200]}]:[{icon:"🎓",name:"Block complete",desc:`${blockTarget} workouts in this block`,got:bn>=blockTarget,p:[bn,blockTarget]}]),
     ...liftBadges(b),
     ...(F.pets?[{icon:"🐾",name:"15 buddies",desc:"Half the album",got:foundPets().size>=15,p:[foundPets().size,15],unit:"pets"},
     {icon:"🦄",name:"Legendary buddy",desc:"Found a legend",got:PETS.some(p=>p.r===2&&foundPets().has(p.id)),p:[0,1],unit:"leg"}]:[]),
@@ -965,12 +966,12 @@ function renderWorkout(m){
 }
 function blockMapHTML(){
   const weeks=(live&&live.weeks)||8,goalMin=(live&&live.goalMin)||2,goalMax=(live&&live.goalMax)||3;
-  const bs=blockSessions();const start=weekStart(live&&live.approvedAt||(bs.length?bs[bs.length-1].finishedAt:Date.now()));
+  const bs=blockSessions();const start=cont()?weekStart(Date.now()-7*7*864e5):weekStart(live&&live.approvedAt||(bs.length?bs[bs.length-1].finishedAt:Date.now()));
   const cur=weekStart(Date.now());const counts={};bs.forEach(s=>{const k=weekStart(s.finishedAt);counts[k]=(counts[k]||0)+1});
   let rows="",wk=start;
   for(let i=0;i<weeks;i++){const n=counts[wk]||0;let cells="";
     for(let j=0;j<goalMax;j++)cells+=`<span class="cell ${j<n?"on":""} ${j>=goalMin?"bonus":""}"></span>`;
-    rows+=`<div class="mrow ${wk===cur?"now":""} ${wk>cur?"future":""}"><span class="wk">W${i+1}</span>${cells}${n>goalMax?`<span class="muted small">+${n-goalMax}</span>`:""}${n>=goalMin?'<span class="ok">✓</span>':""}</div>`;
+    rows+=`<div class="mrow ${wk===cur?"now":""} ${wk>cur?"future":""}"><span class="wk"${cont()?' style="width:48px"':""}>${cont()?new Date(wk).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"W"+(i+1)}</span>${cells}${n>goalMax?`<span class="muted small">+${n-goalMax}</span>`:""}${n>=goalMin?'<span class="ok">✓</span>':""}</div>`;
     wk=nextWeek(wk)}
   return `<div class="map">${rows}</div>`;
 }
@@ -985,7 +986,7 @@ function renderProgress(m){
     <div><span class="eyebrow">Best</span><b>${si.best}</b><span class="muted small">weeks</span></div>
     <div><span class="eyebrow">Workouts</span><b>${sessions.length}</b><span class="muted small">in total</span></div>
   </div><p class="muted small" style="margin:0">A week counts when you do ${si.goal} workouts. Miss one week? You get one joker per month, so your streak survives. ${si.jokerLeft?"Your joker for this month is still available.":"You've used this month's joker."}</p></section>`:""}
-  <section class="card"><div class="row between"><h3>${esc(live&&live.block||"This block")}</h3><span class="muted small">${blockSessions().length} workouts</span></div>${blockMapHTML()}</section>
+  <section class="card"><div class="row between"><h3>${cont()?"Last 8 weeks":esc(live&&live.block||"This block")}</h3><span class="muted small">${cont()?"":blockSessions().length+" workouts"}</span></div>${blockMapHTML()}</section>
   ${F.rewards&&rws.length?`<section class="card"><h3>Rewards from Paul</h3>${rws.map(r=>rewardCard(r,true)).join("")}</section>`:""}
   ${F.badges?`<section class="card"><div class="row between"><h3>Badges</h3><span class="muted small">${got} of ${bs.length}</span></div>
     <div class="badges">${bs.map(b=>`<div class="badge ${b.got?"got":""}"><span class="bi">${b.icon}</span><b>${esc(b.name)}</b><span class="muted small">${b.got?esc(b.desc):b.unit==="kg"?`best ${fmtKg(b.p[0])} kg`:b.unit==="leg"?"keep lifting…":`${Math.min(b.p[0],b.p[1])} / ${b.p[1]}`}</span></div>`).join("")}</div></section>`:""}
