@@ -582,7 +582,7 @@ function suggest(ex){
   const last=lastFor(ex.id);const {max}=parseReps(ex.reps);
   if(!last)return{w:ex.start,kind:"start"};
   if(F.rir){const {min}=parseReps(ex.reps);const ok=last.sets.filter(x=>(+x.r||0)>=min);
-    if(!ok.length){const lw=Math.min(...last.sets.map(x=>+x.w||0));return{w:Math.max(0,Math.min(num(ex.start)||Infinity,roundTo(lw-(ex.inc||2.5),ex.inc||2.5))),kind:"down",from:lw}}
+    if(!ok.length){const lw=Math.min(...last.sets.map(x=>+x.w||0));return{w:floorW(ex,Math.max(0,Math.min(num(ex.start)||Infinity,roundTo(lw-(ex.inc||2.5),ex.inc||2.5)))),kind:"down",from:lw}}
     const w=Math.max(...ok.map(x=>+x.w||0));const atW=ok.filter(x=>+x.w===w);
     return ok.length>=ex.sets&&atW.every(x=>+x.r>=max)?{w:roundTo(w+(ex.inc||2.5),ex.inc||2.5),kind:"up",from:w}:{w,kind:"same"}}
   const w=Math.max(...last.sets.map(x=>+x.w||0));
@@ -1189,10 +1189,11 @@ function hasWarm(w,ex){return !!(F.warmup&&!isBonus(ex)&&mainEx(w).slice(0,3).so
 function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&rows[i];if(!r)return;r.rir=r.rir===v?null:v;
   const ex=(workouts()[active.key].exercises||[]).find(q=>q.id===exId)||{};const {min}=parseReps(ex.reps);const inc=ex.inc||2.5;
   let d=0;if(r.rir!=null){if(r.rir>=3)d=inc;else if(r.rir===0||(parseInt(r.r)||0)<min)d=-inc}
-  const nw=Math.max(0,roundTo(num(r.w)+d,inc));let changed=false;
+  const nw=floorW(ex,Math.max(0,roundTo(num(r.w)+d,inc)));let changed=false;
   if(r.rir!=null)rows.forEach((q,j)=>{if(j>i&&!q.done&&num(q.w)!==nw){q.w=fmtKg(nw);changed=true}});
   if(changed)toast(d>0?`Nice! Next set: ${fmtKg(nw)} kg ⬆️`:d<0?`Next set: ${fmtKg(nw)} kg, that's fine 💛`:`Next set stays at ${fmtKg(nw)} kg`);
   persist(true);render()}
+function floorW(ex,w){return Math.max(num(ex&&ex.min)||0,w)}
 function startWorkout(key){
   const w=workouts()[key];if(!w)return;summary=null;
   const sets={};mainEx(w).forEach(ex=>{const s=suggest(ex);const {min}=parseReps(ex.reps);sets[ex.id]=Array.from({length:ex.sets},()=>({w:fmtKg(s.w),r:String(min),done:false}))});
