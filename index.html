@@ -176,6 +176,34 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute
 .hint{margin:0;padding:8px 10px;border-radius:10px;background:var(--lilac);color:var(--lilac-ink);font-size:14px}
 .shake-line{font-style:italic;color:var(--accent)}
 @media (prefers-reduced-motion: reduce){.gift.wig{animation:none}}
+/* Murdoku-minigame tijdens de rust */
+.gm-play{margin-left:6px;background:var(--surface)!important;color:var(--ink)!important}
+.game{position:fixed;inset:0;z-index:25;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.gm-in{max-width:440px;margin:0 auto}
+.gm-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) 0 8px}
+.gm-t{flex:1;font-weight:700;font-size:15px}.gm-t.over{color:var(--accent)}
+.gm-h{font-family:var(--display);font-variation-settings:"SOFT" 100;font-size:22px;margin:4px 0 0}.gm-h3{font-size:15px;margin:16px 0 4px}
+.gm-tip{color:var(--muted);font-size:13px;margin:2px 0}.gm-tip.c{text-align:center}
+.gm-grid{display:grid;width:min(100%,380px);margin:10px auto 6px;border:3px solid #3a1631;border-radius:8px;overflow:hidden}
+.gm-c{appearance:none;aspect-ratio:1;position:relative;display:flex;align-items:center;justify-content:center;color:#3a1631;padding:0;margin:0;border:0;cursor:pointer;font:700 18px var(--body);min-width:0}
+.gm-c.sel{box-shadow:inset 0 0 0 3px var(--accent)}
+.gm-c.dim::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.5);pointer-events:none}
+.gm-c .rn{position:absolute;left:3px;top:2px;font:600 9px/1.05 var(--body);opacity:.75;text-align:left;max-width:92%}
+.gm-c .ob{position:absolute;right:2px;bottom:1px;font-size:13px}.gm-c .ob.big{position:static;font-size:26px}
+.gm-xx{color:rgba(58,22,49,.55);font-size:20px}
+.gm-av{width:30px;height:30px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font:700 14px var(--body);border:0}
+.gm-av.gm-big{width:42px;height:42px;font-size:17px;cursor:pointer}.gm-av.on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
+.gm-pick{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.gm-pb{appearance:none;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;height:42px;min-width:42px;padding:0 12px;font:600 14px var(--body);cursor:pointer}
+.gm-btn{appearance:none;border:0;border-radius:999px;padding:9px 14px;font:600 14px var(--body);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.gm-btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.gm-msg{text-align:center;font-weight:600;color:var(--accent);margin:6px 0}
+.gm-box{background:var(--lilac);color:var(--lilac-ink);border-radius:14px;padding:12px;margin:10px 0;text-align:center}.gm-box.win{background:var(--good-soft);color:var(--good)}
+.gm-box p{margin:4px 0}
+.gm-acc{appearance:none;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 12px 4px 4px;font:600 14px var(--body);cursor:pointer}.gm-acc.no{opacity:.4;text-decoration:line-through}
+.gm-clue{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:6px 0;font-size:14px}
+.gm-rules{margin:12px 0;font-size:13px;color:var(--muted)}.gm-rules summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.gm-foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
 #fx{position:fixed;inset:0;z-index:30;pointer-events:none;width:100%;height:100%}svg text{fill:var(--muted);font:11px var(--body)}
 @media (prefers-reduced-motion: no-preference){.tick,.chip,.btn{transition:background .15s,transform .1s}.tick:active,.btn:active{transform:scale(.96)}}
 </style>
@@ -186,6 +214,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute
 </div>
 <nav class="tabs" id="tabs"><div class="in" id="tabsIn"></div></nav>
 <div id="rest" class="rest" hidden></div>
+<div id="game" class="game" hidden role="dialog" aria-modal="true" aria-label="Murdoku"></div>
 <div id="toast" class="toast" hidden></div>
 <canvas id="fx" hidden></canvas>
 <button id="pet" class="pet" data-act="pet" hidden aria-live="polite"></button>
@@ -545,7 +574,7 @@ addEventListener("pagehide",()=>cloudFlush());
 
 /* ---------- profiel en schakelaars ----------
    config/profile = {name, nick, inspector, babyJokes, hellos[], liftBadges[], features{...}} (enkel de coach schrijft) */
-const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false,addSet:false,rir:false,warmup:false,sessionBar:true,swap:false,short:false,hardest:false,muscles:false,report:false};
+const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false,addSet:false,rir:false,warmup:false,sessionBar:true,swap:false,short:false,hardest:false,muscles:false,report:false,game:false};
 let ORIG=null;
 function applyProfile(p){
   if(!ORIG)ORIG={HELLOS:HELLOS.slice(),QUOTES:QUOTES.slice(),TEASE_SURPRISE:TEASE_SURPRISE.slice(),GIFT_SHAKE:GIFT_SHAKE.slice()};
@@ -1436,7 +1465,7 @@ function startWorkout(key,short){
 function startRest(sec){
   restEnd=Date.now()+sec*1000;const el=$("#rest");el.hidden=false;
   clearInterval(restTimer);const tick=()=>{const left=Math.max(0,Math.round((restEnd-Date.now())/1000));
-    el.innerHTML=`<span>Rest ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}</span><button data-act="rest-skip">${left?"Skip":"Go!"}</button>`;
+    el.innerHTML=`<span>Rest ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}</span><button data-act="rest-skip">${left?"Skip":"Go!"}</button>${F.game&&left>0&&!mkOpen?'<button data-act="game-open" class="gm-play">🔎 Play</button>':""}`;
     if(left<=0){clearInterval(restTimer);setTimeout(()=>{if(Date.now()>=restEnd)el.hidden=true},4000)}};
   tick();restTimer=setInterval(tick,1000);
 }
@@ -1529,7 +1558,8 @@ document.addEventListener("click",e=>{
   else if(a==="addset"){const rows=active&&active.sets[x];if(!rows)return;const l=rows[rows.length-1]||{w:"",r:""};rows.push({w:l.w,r:l.r,done:false});persist(true);render()}
   else if(a==="delset"){const rows=active&&active.sets[x];const ex=exByKey()[x];if(!rows||!ex||rows.length<=ex.sets||rows[rows.length-1].done)return;rows.pop();persist(true);render()}
   else if(a==="warm"){if(!active)return;active.warm=active.warm||{};const rows=active.sets[x]||[];const ws=active.warm[x]||(active.warm[x]=warmSets(rows[0]&&rows[0].w));const q=ws[+y];if(q){q.done=!q.done;persist(true);render()}}
-  else if(a==="rest-skip"){clearInterval(restTimer);$("#rest").hidden=true}
+  else if(a==="rest-skip"){clearInterval(restTimer);$("#rest").hidden=true;gameClose()}
+  else if(a==="game-open"||a.startsWith("gm-"))gameAct(a,x);
   else if(a==="finish"){finishing=true;render();setTimeout(()=>{const f=$("#fnote");f&&f.scrollIntoView({block:"center"})},50)}
   else if(a==="unfinish"){finishing=false;render()}
   else if(a==="feel"){active.feel=x;persist(true);render()}
@@ -1569,6 +1599,125 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{if(e.target.id==="fbabout")fbDraft.about=e.target.value});
 document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!a||(a.tagName!=="INPUT"&&a.tagName!=="TEXTAREA"))renderHeader()},0));
+/* Murdoku: minigame tijdens de rust (schakelaar game, standaard uit).
+   Knop "Play" in de rustbalk; het spel sluit 30 s nadat de rust om is. De puzzel loopt door over de pauzes
+   (bewaard in localStorage per atleet, niet in de sheet). Elke puzzel heeft precies één oplossing (solver hieronder). */
+const MK_LS="training-murdoku:"+SCOPE,MK_GRACE=30;
+const MK_ROOMS=[["Squat rack","#f8c9c9"],["Locker room","#c8daf8"],["Sauna","#f8dfb3"],["Cardio zone","#cdeccd"],["Juice bar","#f5cbe9"],["Yoga studio","#dcd1f6"]];
+const MK_SUS=[["Ana","A","#dd3d7a"],["Bram","B","#2f6fd6"],["Chloé","C","#1f8a5c"],["Dries","D","#c06a00"],["Elif","E","#7a4cc2"]];
+const MK_VIC=["Victor","V","#4a4a4a"];
+const MK_OBJ={plant:{e:"🪴",name:"plant"},locker:{e:"🗄️",name:"locker"},bench:{e:"🪑",name:"bench"},bike:{e:"🚲",name:"bike"}};
+const MK_BLOCK={plant:1,locker:1};
+const MK_UNARY={room:1,notroom:1,on:1,next:1,corner:1,row:1,col:1};
+const MK_ORD=["first","second","third","fourth","fifth"];
+function mkNb(c,n){const r=c/n|0,k=c%n,o=[];if(r>0)o.push(c-n);if(r<n-1)o.push(c+n);if(k>0)o.push(c-1);if(k<n-1)o.push(c+1);return o}
+function mkTrue(cl,pos,g){const n=g.n,P=pos[cl.p];switch(cl.t){
+  case"room":return g.room[P]===cl.v;case"notroom":return g.room[P]!==cl.v;case"on":return g.obj[P]===cl.v;
+  case"next":return mkNb(P,n).some(q=>g.obj[q]===cl.v);
+  case"corner":{const r=P/n|0,k=P%n;return(r===0||r===n-1)&&(k===0||k===n-1)}
+  case"row":return(P/n|0)===cl.v;case"col":return P%n===cl.v;
+  case"alone":return pos.every((Q,j)=>j===cl.p||g.room[Q]!==g.room[P]);
+  case"with":return g.room[pos[cl.q]]===g.room[P]}return false}
+// Aantal oplossingen (tot limit): elke rij en kolom precies één persoon, niemand op een geblokkeerd vak.
+function mkCount(g,clues,limit){const n=g.n,cand=[];
+  for(let i=0;i<n;i++){cand.push([]);for(let c=0;c<n*n;c++){if(MK_BLOCK[g.obj[c]])continue;const pos=[];pos[i]=c;
+    if(clues.every(cl=>cl.p!==i||!MK_UNARY[cl.t]||mkTrue(cl,pos,g)))cand[i].push(c)}}
+  const rel=clues.filter(cl=>!MK_UNARY[cl.t]),pos=Array(n),ur=Array(n).fill(false),uc=Array(n).fill(false);let cnt=0;
+  const order=[...Array(n).keys()].sort((a,b)=>cand[a].length-cand[b].length);
+  (function go(d){if(cnt>=limit)return;if(d===n){if(rel.every(cl=>mkTrue(cl,pos,g)))cnt++;return}
+    const i=order[d];for(const c of cand[i]){const r=c/n|0,k=c%n;if(ur[r]||uc[k])continue;ur[r]=uc[k]=true;pos[i]=c;go(d+1);ur[r]=uc[k]=false}})(0);
+  return cnt}
+function mkGen(n){const R=Math.random,pick=a=>a[(R()*a.length)|0],shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=(R()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+  for(let t=0;t<500;t++){
+    const N=n*n,nr=n===4?(R()<.5?3:4):(R()<.5?4:5);
+    const room=Array(N).fill(-1);shuf([...Array(N).keys()]).slice(0,nr).forEach((c,i)=>room[c]=i);
+    let left=N-nr,guard=0;while(left>0&&guard++<5000){const c=(R()*N)|0;if(room[c]>=0)continue;const nb=mkNb(c,n).filter(q=>room[q]>=0);if(!nb.length)continue;room[c]=room[pick(nb)];left--}
+    if(left>0)continue;const size=Array(nr).fill(0);room.forEach(r=>size[r]++);if(size.some(s=>s<2||s>N/2))continue;
+    const rows=shuf([...Array(n).keys()]),cols=shuf([...Array(n).keys()]);
+    const pos=[...Array(n).keys()].map(i=>rows[i]*n+cols[rows[i]]);const V=n-1;
+    const sus=pos.slice(0,V).map((P,i)=>i).filter(i=>room[pos[i]]===room[pos[V]]);if(sus.length!==1)continue;
+    const obj=Array(N).fill(null),free=shuf([...Array(N).keys()].filter(c=>!pos.includes(c)));
+    const nb=n===4?2:3+(R()<.5?1:0);free.slice(0,nb).forEach(c=>obj[c]=R()<.5?"plant":"locker");
+    shuf([...Array(N).keys()].filter(c=>!obj[c])).slice(0,n===4?3:4).forEach(c=>obj[c]=R()<.5?"bench":"bike");
+    const g={n,room,obj,pos,victim:V,murderer:sus[0],rn:shuf([...MK_ROOMS.keys()]).slice(0,nr),
+      people:shuf(MK_SUS).slice(0,V).sort((a,b)=>a[0].localeCompare(b[0])).concat([MK_VIC]).map(([name,ini,col])=>({name,ini,col}))};
+    // Ware uitspraken; zwakke soorten eerst, kamer en rij/kolom later
+    const cands=[];pos.forEach((P,i)=>{const r=P/n|0,k=P%n,rm=room[P],add=(o,b)=>cands.push(Object.assign({p:i,s:R()+b},o));
+      add({t:"room",v:rm},.55);shuf([...Array(nr).keys()].filter(x=>x!==rm)).slice(0,2).forEach(x=>add({t:"notroom",v:x},.3));
+      if(obj[P]&&!MK_BLOCK[obj[P]])add({t:"on",v:obj[P]},0);
+      ["plant","locker"].forEach(o=>{if(mkNb(P,n).some(q=>obj[q]===o))add({t:"next",v:o},0)});
+      if((r===0||r===n-1)&&(k===0||k===n-1))add({t:"corner"},.1);
+      if(i!==V&&pos.every((Q,j)=>j===i||room[Q]!==rm))add({t:"alone"},.1);
+      if(i!==V)pos.forEach((Q,j)=>{if(j>i&&j!==V&&room[Q]===rm)add({t:"with",q:j},.15)});
+      add({t:"row",v:r},.9);add({t:"col",v:k},.9)});
+    cands.sort((a,b)=>a.s-b.s);let cl=[];
+    for(const c of cands){cl.push(c);if(mkCount(g,cl,2)===1)break}
+    if(mkCount(g,cl,2)!==1)continue;
+    for(const c of shuf(cl)){if(cl.filter(x=>x.p===c.p).length<2)continue;const rest=cl.filter(x=>x!==c);if(mkCount(g,rest,2)===1)cl=rest}
+    if(pos.some((P,i)=>!cl.some(x=>x.p===i)))continue;
+    g.clues=cl.map(({s,...x})=>x);return g}
+  return null}
+function mkText(cl,g){const p=g.people[cl.p],was=cl.p===g.victim?"was found":"was",rm=x=>MK_ROOMS[g.rn[x]][0];
+  switch(cl.t){case"room":return`${was} in the ${rm(cl.v)}.`;case"notroom":return`${was} not in the ${rm(cl.v)}.`;
+    case"on":return`${was} on a ${MK_OBJ[cl.v].name} ${MK_OBJ[cl.v].e}.`;case"next":return`${was} next to a ${MK_OBJ[cl.v].name} ${MK_OBJ[cl.v].e}.`;
+    case"corner":return`${was} in a corner.`;case"alone":return`${was} alone in a room.`;
+    case"with":return`${was} in the same room as ${esc(g.people[cl.q].name)}.`;
+    case"row":return`${was} in the ${MK_ORD[cl.v]} row from the top.`;case"col":return`${was} in the ${MK_ORD[cl.v]} column from the left.`}return""}
+let MK=(()=>{try{return JSON.parse(localStorage.getItem(MK_LS)||"null")}catch(e){return null}})();
+let mkOpen=false,mkSel=-1,mkTick=null,mkMsg="",mkPending=0,mkBuzz=false;
+function mkSave(){try{localStorage.setItem(MK_LS,JSON.stringify(MK))}catch(e){}}
+function mkNew(n){const solved=MK&&MK.solved||0,g=mkGen(n)||mkGen(n);if(!g)return;MK={g,grid:Array(n*n).fill(null),hints:0,rests:mkOpen?1:0,phase:"play",acc:[],solved};mkSel=-1;mkMsg="";mkSave()}
+function gameOpen(){if(!F.game||Date.now()>=restEnd)return;if(!MK||!MK.g)mkNew(4);if(!MK)return;MK.rests=(MK.rests||0)+1;mkSave();
+  mkOpen=true;mkSel=-1;mkMsg="";mkBuzz=false;$("#game").hidden=false;$("#game").scrollTop=0;mkRender();clearInterval(mkTick);mkTick=setInterval(mkTime,1000);
+  const r=$("#rest");if(r&&!r.hidden){const b=r.querySelector(".gm-play");b&&b.remove()}}
+function gameClose(){mkOpen=false;clearInterval(mkTick);const el=$("#game");if(el)el.hidden=true}
+function mkTime(){if(!mkOpen)return;const t=$("#gmT"),now=Date.now();
+  if(now<restEnd){const l=Math.ceil((restEnd-now)/1000);if(t){t.className="gm-t";t.textContent=`⏱ Rest ${Math.floor(l/60)}:${String(l%60).padStart(2,"0")}`}return}
+  const g=Math.ceil(MK_GRACE-(now-restEnd)/1000);
+  if(!mkBuzz){mkBuzz=true;try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}}
+  if(g<=0){gameClose();toast("Next set! Your case waits for the next rest 🔎");return}
+  if(t){t.className="gm-t over";t.textContent=`Rest is over · closing in ${g}s`}}
+function mkRender(){const el=$("#game");if(!el||!MK||!MK.g)return;const g=MK.g,n=g.n,pl=g.people,placed={};
+  MK.grid.forEach((v,c)=>{if(typeof v==="number")placed[v]=c});
+  const uR=new Set(),uC=new Set();Object.values(placed).forEach(c=>{uR.add(c/n|0);uC.add(c%n)});
+  const first={};g.room.forEach((r,c)=>{if(first[r]==null)first[r]=c});
+  const line=(q,r)=>g.room[q]===r?"1px solid rgba(58,22,49,.18)":"3px solid #3a1631";
+  const cells=g.room.map((r,c)=>{const rr=c/n|0,k=c%n,v=MK.grid[c],o=g.obj[c],blk=!!MK_BLOCK[o];
+    const dim=!blk&&v==null&&(uR.has(rr)||uC.has(k));
+    const st=`background:${MK_ROOMS[g.rn[r]][1]};border-top:${rr>0?line(c-n,r):"0"};border-left:${k>0?line(c-1,r):"0"}`;
+    const inner=typeof v==="number"?`<span class="gm-av" style="background:${pl[v].col}">${pl[v].ini}</span>`:v==="x"?`<span class="gm-xx">✕</span>`:"";
+    return`<button class="gm-c${c===mkSel?" sel":""}${dim?" dim":""}${blk?" blk":""}" style="${st}" data-act="gm-cell:${c}" aria-label="Row ${rr+1}, column ${k+1}, ${MK_ROOMS[g.rn[r]][0]}${o?", "+MK_OBJ[o].name:""}">${first[r]===c?`<span class="rn">${MK_ROOMS[g.rn[r]][0]}</span>`:""}${o?`<span class="ob${blk?" big":""}">${MK_OBJ[o].e}</span>`:""}${inner}</button>`}).join("");
+  const play=MK.phase==="play";
+  const pick=play&&mkSel>=0?`<div class="gm-pick">${pl.map((p,i)=>`<button data-act="gm-put:${i}" class="gm-av gm-big${placed[i]===mkSel?" on":""}" style="background:${p.col}" aria-label="${esc(p.name)}">${p.ini}</button>`).join("")}<button data-act="gm-mark" class="gm-pb" aria-label="Nobody here">✕</button><button data-act="gm-clear" class="gm-pb">Clear</button></div>`
+    :play?`<p class="gm-tip c">Tap a square, then pick who was there.</p>`:"";
+  const s=x=>x===1?"":"s";
+  const acc=MK.phase==="accuse"?`<div class="gm-box"><b>Everyone is placed. Who did it?</b><p class="gm-tip">The murderer is the only suspect alone in a room with ${esc(pl[g.victim].name)}.</p><div class="gm-pick">${pl.map((p,i)=>i===g.victim?"":`<button data-act="gm-acc:${i}" class="gm-acc${MK.acc.includes(i)?" no":""}"><span class="gm-av" style="background:${p.col}">${p.ini}</span>${esc(p.name)}</button>`).join("")}</div></div>`:"";
+  const done=MK.phase==="done"?`<div class="gm-box win"><b>Case closed! 🕵️</b><p>${esc(pl[g.murderer].name)} did it, in the ${MK_ROOMS[g.rn[g.room[g.pos[g.victim]]]][0]}. Solved over ${MK.rests} rest${s(MK.rests)}${MK.hints?` with ${MK.hints} hint${s(MK.hints)}`:""}.</p><div class="gm-pick"><button data-act="gm-new:4" class="gm-btn">New case 4×4</button><button data-act="gm-new:5" class="gm-btn">New case 5×5</button></div></div>`:"";
+  const clues=pl.map((p,i)=>`<div class="gm-clue"><span class="gm-av" style="background:${p.col}">${p.ini}</span><div><b>${esc(p.name)}</b>${i===g.victim?' <span class="gm-tip">· the victim</span>':""}${placed[i]!=null?" ✓":""}${g.clues.filter(cl=>cl.p===i).map(cl=>`<div>${esc(p.name)} ${mkText(cl,g)}</div>`).join("")}</div></div>`).join("");
+  el.innerHTML=`<div class="gm-in"><div class="gm-top"><span id="gmT" class="gm-t"></span><button class="gm-btn ghost" data-act="gm-x">Back to workout</button></div>
+  <h2 class="gm-h">🔎 Murder at the gym</h2><p class="gm-tip">Case ${(MK.solved||0)+(MK.phase==="done"?0:1)} · ${n}×${n} · solved so far: ${MK.solved||0}</p>
+  <div class="gm-grid" style="grid-template-columns:repeat(${n},1fr)">${cells}</div>${pick}${mkMsg?`<p class="gm-msg">${mkMsg}</p>`:""}${acc}${done}
+  <h3 class="gm-h3">Statements</h3>${clues}
+  <details class="gm-rules"><summary>How to play</summary><p>Every row and every column holds exactly one person. Nobody stands on a 🪴 plant or a 🗄️ locker; a 🪑 bench or 🚲 bike is fine. "Next to" means directly left, right, above or below. Use ✕ to mark squares where nobody was. When everyone is placed, name the murderer: the only suspect alone in a room with the victim.</p></details>
+  <div class="gm-foot">${play?'<button class="gm-btn ghost" data-act="gm-hint">Hint</button>':""}<button class="gm-btn ghost" data-act="gm-new:4">New 4×4</button><button class="gm-btn ghost" data-act="gm-new:5">New 5×5</button></div></div>`;
+  mkTime()}
+function mkCheck(){const g=MK.g;if(!g.people.every((p,i)=>MK.grid.includes(i)))return;
+  if(g.pos.every((c,i)=>MK.grid[c]===i)){MK.phase="accuse";mkMsg=""}else mkMsg="Something doesn't add up… check the statements again 🤔"}
+function gameAct(a,x){if(a==="game-open")return gameOpen();if(a==="gm-x")return gameClose();if(!MK||!MK.g)return;
+  const g=MK.g,pend=mkPending;mkPending=0;
+  if(a==="gm-cell"){const c=+x;if(MK.phase!=="play")return;if(MK_BLOCK[g.obj[c]]){mkMsg=`Nobody can stand on a ${MK_OBJ[g.obj[c]].name}.`;mkSel=-1}else{mkSel=mkSel===c?-1:c;mkMsg=""}}
+  else if(a==="gm-put"){const p=+x;if(mkSel<0||MK.phase!=="play")return;MK.grid=MK.grid.map(v=>v===p?null:v);MK.grid[mkSel]=p;mkSel=-1;mkMsg="";mkCheck()}
+  else if(a==="gm-mark"){if(mkSel<0)return;MK.grid[mkSel]=MK.grid[mkSel]==="x"?null:"x";mkSel=-1;mkMsg=""}
+  else if(a==="gm-clear"){if(mkSel<0)return;MK.grid[mkSel]=null;mkSel=-1;mkMsg=""}
+  else if(a==="gm-hint"){if(MK.phase!=="play")return;const wrong=g.pos.map((c,i)=>i).filter(i=>MK.grid[g.pos[i]]!==i);if(!wrong.length)return;
+    const i=wrong[(Math.random()*wrong.length)|0];MK.grid=MK.grid.map(v=>v===i?null:v);MK.grid[g.pos[i]]=i;MK.hints++;mkSel=-1;mkMsg=`Hint: ${esc(g.people[i].name)} is now in the right place.`;mkCheck()}
+  else if(a==="gm-new"){const n=+x===5?5:4,busy=MK.phase!=="done"&&MK.grid.some(v=>v!=null);
+    if(busy&&pend!==n){mkPending=n;mkMsg="Tap again to drop this case and start a new one."}else mkNew(n)}
+  else if(a==="gm-acc"){const p=+x;if(MK.phase!=="accuse")return;
+    if(p===g.murderer){MK.phase="done";MK.solved=(MK.solved||0)+1;mkMsg="";confetti()}
+    else{if(!MK.acc.includes(p))MK.acc.push(p);mkMsg=`Not ${esc(g.people[p].name)}. Who is alone with ${esc(g.people[g.victim].name)}?`}}
+  mkSave();mkRender()}
+
 boot();
 })();
 </script>
