@@ -599,14 +599,43 @@ function phaseInfo(){
   let acc=0,i=0;while(i<ph.length-1&&wk>=acc+(+ph[i].weeks||4)){acc+=+ph[i].weeks||4;i++}
   const weeks=+ph[i].weeks||4;return{i,n:ph.length,week:Math.min(wk-acc+1,weeks),weeks,name:ph[i].name||"",wk};
 }
-let _wk={src:null,i:-1,out:null};
+/* ---------- programme styles (program/live.style, set by the coach page) ----------
+   style = {id:"5x5"|"wave"|"hyper", lifts:{exerciseId:"squat"|"deadlift"|"push"}, light, perWeek, startAt}. No style = individual programme, nothing changes.
+   Only the main lifts in style.lifts get the sets and reps of the style; every other exercise stays as written in the programme.
+   5x5: 5×5 on one weight (deadlift 3×5). wave: 4 weeks each of 8, 5, 3, 2 and 1 reps, counted in finished workouts (perWeek per week),
+   optional light week after each phase (15% lighter, one set less, reps of the next phase). hyper: 4×8–12 (deadlift 3×6–8). */
+const STY={"5x5":"5 × 5",wave:"8 · 5 · 3 · 2 · 1",hyper:"High volume"};
+const WAVE=[{r:8,s:4},{r:5,s:5},{r:3,s:5},{r:2,s:5},{r:1,s:5}];
+function styleOn(){const s=live&&live.style;return s&&STY[s.id]?s:null}
+function styleRole(e){const s=styleOn();if(!s||!e||e.bonus||e.bw||e.assist)return null;if(s.lifts)return s.lifts[e.id]||null;
+  const l=String(e.lift||"").toLowerCase();return l==="squat"?"squat":l==="deadlift"?"deadlift":l==="bench"?"push":null}
+function styleInfo(){
+  const s=styleOn();if(!s)return null;if(s.id!=="wave")return{id:s.id,name:STY[s.id]};
+  const per=Math.max(1,+s.perWeek||+live.goalMin||2),n=sessions.filter(x=>!x.imported&&x.finishedAt>=(+s.startAt||0)).length;
+  const wk=Math.floor(n/per),plen=s.light?5:4,i=Math.floor(wk/plen)%WAVE.length,w=wk%plen,light=!!s.light&&w===4;
+  const ph=light?WAVE[(i+1)%WAVE.length]:WAVE[i];
+  return{id:"wave",name:STY.wave,i,n:WAVE.length,week:w+1,weeks:4,light,r:ph.r,sets:light?Math.max(1,ph.s-1):ph.s};
+}
+function styleLine(){const si=styleInfo();if(!si)return "";
+  return si.id==="wave"?(si.light?`Light week before the ${si.r===1?"singles":si.r+"-rep"} phase`:`${si.r===1?"Singles":si.r+" reps"} · week ${si.week} of ${si.weeks} · phase ${si.i+1} of ${si.n}`):"on your main lifts"}
+function styled(e,role,si){
+  let sets,reps,lt=false;
+  if(si.id==="5x5"){sets=role==="deadlift"?3:5;reps="5"}
+  else if(si.id==="hyper"){sets=role==="deadlift"?3:4;reps=role==="deadlift"?"6-8":"8-12"}
+  else{sets=si.sets;reps=String(si.r);lt=si.light}
+  return Object.assign({},e,{sets,reps,st:si.id,role,lt});
+}
+let _wk={src:null,i:"",out:null};
 function workouts(){
-  if(!live||!live.workouts)return {};const pi=phaseInfo();if(!pi)return live.workouts;
-  if(_wk.src===live&&_wk.i===pi.i)return _wk.out;
+  if(!live||!live.workouts)return {};const pi=phaseInfo(),si=styleInfo();if(!pi&&!si)return live.workouts;
+  const ck=(pi?pi.i:"-")+"|"+(si?si.id+":"+(si.i||0)+":"+(si.light?1:0):"");
+  if(_wk.src===live&&_wk.i===ck)return _wk.out;
   const out={};Object.keys(live.workouts).forEach(k=>{const w=live.workouts[k];out[k]=Object.assign({},w,{exercises:(w.exercises||[]).map(e=>{
+    const role=si&&styleRole(e);if(role)return styled(e,role,si);
+    if(!pi)return e;
     const t=Array.isArray(e.top)&&e.top.length?e.top[Math.min(pi.i,e.top.length-1)]:null;if(!t)return e;
     return Object.assign({},e,{reps:String(t.r),sets:1+(+t.bs||0),isTop:true,bo:{sets:+t.bs||0,reps:+t.br||+t.r,pct:+t.pct||10}})})})});
-  _wk={src:live,i:pi.i,out};return out;
+  _wk={src:live,i:ck,out};return out;
 }
 /* the workout that is running: swaps (active.swap) and the short version (active.short) applied */
 function aw(){
@@ -652,7 +681,32 @@ function suggestTop(ex){
   if(ri==null||ri>=2)return{w:roundTo(w+inc,inc),kind:"up",from:w};
   return{w,kind:"same"};
 }
+/* main lift in a programme style. Light-week sets never count as the baseline. */
+function styleHist(exId){const out=[];for(const s of sessions){const sets=(s.sets||[]).filter(x=>x.ex===exId&&x.done&&+x.w>0&&!x.lt);if(sets.length)out.push(sets);if(out.length>=2)break}return out}
+function suggestStyle(ex){
+  const inc=ex.inc||2.5,{min,max}=parseReps(ex.reps),tag=ex.st+":"+ex.reps,h=styleHist(ex.id);
+  const fin=(w,kind,from)=>{if(ex.lt){w=w*.85;kind="light"}return{w:floorW(ex,Math.max(0,roundTo(w,inc))),kind,from}};
+  if(!h.length)return fin(num(ex.start),"start");
+  const L=h[0],top=Math.max(...L.map(x=>+x.w));
+  if(L[0].stg!==tag){ /* new style or new phase: converted from the best recent set, same reps in reserve */
+    let best=0;L.forEach(x=>{const left=x.rir==null?2:Math.min(x.rir,3);best=Math.max(best,(+x.w)*(1+((+x.r||0)+left)/30))});
+    const R=ex.st==="hyper"?Math.round((min+max)/2):min,res=ex.st==="5x5"?3:2;let nw=best/(1+(R+res)/30);
+    const pr=String(L[0].stg||"").split(":")[0]===ex.st?parseReps(String(L[0].stg).split(":")[1]).min:0;if(pr&&R<pr&&nw<top)nw=top;
+    return fin(nw,"phase",top)}
+  if(ex.st==="5x5"){const w0=+L[0].w,ok=q=>q.length>=ex.sets&&q.every(x=>(+x.r||0)>=min&&+x.w>=+q[0].w);
+    if(ok(L))return fin(w0+inc,"up",w0);
+    const P=h[1];if(P&&P[0].stg===tag&&+P[0].w===w0&&!ok(P))return fin(w0*.9,"reset",w0);
+    return fin(w0,"same")}
+  if(ex.st==="hyper"){const at=L.filter(x=>+x.w===top);
+    if(L.every(x=>(+x.r||0)<min))return fin(top-inc,"down",top);
+    return L.length>=ex.sets&&at.every(x=>(+x.r||0)>=max)?fin(top+inc,"up",top):fin(top,"same")}
+  const x=L[L.length-1],w=+x.w; /* wave: reps left on the last set decide */
+  if((+x.r||0)<min||x.rir===0)return fin(w-inc,"down",w);
+  if(x.rir==null||x.rir>=2)return fin(w+inc,"up",w);
+  return fin(w,"same");
+}
 function suggest(ex){
+  if(ex.st&&!ex.bw)return suggestStyle(ex);
   if(ex.bw){const l=lastBw(ex.id);return{w:0,kind:"bw",r:l?Math.max(...l.sets.map(x=>+x.r||0)):0,last:l?l.sets.map(x=>+x.r||0):null}}
   if(ex.isTop)return suggestTop(ex);
   const last=lastFor(ex.id);const {min,max}=parseReps(ex.reps);const inc=ex.inc||2.5,dir=ex.assist?-1:1;
@@ -669,6 +723,10 @@ function sugText(ex,s){
   if(ex.isTop){const R=parseReps(ex.reps).min,b=ex.bo;
     const lead=s.kind==="start"?`Top set: start around <b>~${fmtKg(s.w)} kg × ${R}</b>.`:s.kind==="up"?`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · up from ${fmtKg(s.from)} kg.`:s.kind==="down"?`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · a bit lighter than last time (${fmtKg(s.from)} kg).`:s.kind==="phase"?`New phase! Top set: around <b>~${fmtKg(s.w)} kg × ${R}</b>.`:`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · same as last time.`;
     return lead+" Leave 1–2 reps in the tank."+(b.sets?` Then ${b.sets} lighter set${b.sets>1?"s":""} of ${b.reps}.`:"")}
+  if(ex.st){const k=`<b>${s.kind==="start"||s.kind==="phase"||s.kind==="light"?"~":""}${fmtKg(s.w)} kg × ${esc(ex.reps)}</b>`;
+    if(s.kind==="light")return `Light week: ${k}, one set less. Easy on purpose, you recover for the next phase.`;
+    const tail=ex.st==="5x5"?" Same weight for every set. If it gets too heavy, the next sets may go a bit lighter.":ex.st==="hyper"?" All sets at the top of the range = heavier next time.":" Tap your reps left after each set, that sets the weight.";
+    return (s.kind==="start"?`Start around ${k}.`:s.kind==="phase"?`New ${ex.st==="wave"?"phase":"style"}! Around ${k}.`:s.kind==="up"?`${k} · up from ${fmtKg(s.from)} kg.`:s.kind==="reset"?`${k} · 10% lighter after two tough sessions (${fmtKg(s.from)} kg), then we build back up.`:s.kind==="down"?`${k} · a bit lighter than last time (${fmtKg(s.from)} kg).`:`${k} · same as last time.`)+tail}
   if(ex.assist){
     if(s.kind==="start")return `Start with about <b>~${fmtKg(s.w)} kg of help</b>. Less help = harder.`;
     if(s.kind==="up")return `<b>${fmtKg(s.w)} kg of help</b> · less than last time (${fmtKg(s.from)} kg). One step closer to a real pull-up!`;
@@ -1017,7 +1075,7 @@ function renderAthlete(m){
   ${rw?`<section class="card">${rewardCard(rw,true)}</section>`:""}
   <section class="card hero">
     <div class="row between"><div><div class="eyebrow">Next up</div><h2>${esc(w.name)}</h2></div><span class="pill">~${esc(w.minutes||45)} min</span></div>
-    ${(()=>{const pi=phaseInfo();return pi?`<p class="muted small" style="margin:0">Phase ${pi.i+1} of ${pi.n} · week ${pi.week} of ${pi.weeks}${pi.name?" · "+esc(pi.name):""}</p>`:""})()}
+    ${(()=>{const pi=phaseInfo();return pi?`<p class="muted small" style="margin:0">Phase ${pi.i+1} of ${pi.n} · week ${pi.week} of ${pi.weeks}${pi.name?" · "+esc(pi.name):""}</p>`:""})()}${styleOn()?`<p class="muted small" style="margin:0"><b>${esc(STY[live.style.id])}</b> · ${esc(styleLine())}</p>`:""}
     <ul class="exlist">${mainEx(w).map(ex=>{const s=suggest(ex);return `<li>${exName(ex,true)}<span>${esc(srLabel(ex))}${ex.bw?"":` · ${s.kind==="start"||s.kind==="phase"?"~":""}${fmtKg(s.w)} kg${ex.assist?" help":""}`}</span></li>`}).join("")}</ul>${bonusEx(w).length?`<p class="muted small" style="margin:0">+ bonus if you have time: ${bonusEx(w).map(ex=>esc(ex.name)).join(" · ")}</p>`:""}
     <button class="btn block" data-act="start:${key}">Start workout</button>
     ${F.short&&w.exercises.some(e=>e.short)?`<button class="btn quiet block" data-act="startshort:${key}">⚡ Short on time? Do the ~${esc(w.shortMinutes||20)} min version</button>`:""}
@@ -1105,7 +1163,7 @@ function renderWorkout(m){
       ${rows.map((r,i)=>`<span class="n">${r.pr&&r.done?"🏅":ex.isTop&&i===0?"★":i+1}</span>
         ${ex.bw?`<span class="bwc">bodyweight</span>`:`<label class="field"><input id="w-${ex.id}-${i}" inputmode="decimal" data-w="${ex.id}:${i}" value="${esc(r.w)}" aria-label="Weight set ${i+1}"></label>`}
         <label class="field"><input id="r-${ex.id}-${i}" inputmode="numeric" data-r="${ex.id}:${i}" value="${esc(r.r)}" aria-label="Reps set ${i+1}"></label>
-        <button class="tick ${r.done?"on":""}" data-act="check:${ex.id}:${i}" aria-label="Set ${i+1} done">${r.done?CHECK:""}</button>${F.rir&&r.done&&!ex.bw?`<div class="rir"><span class="muted small">Reps left in the tank?</span>${[0,1,2,3].map(v=>`<button class="chip ${r.rir===v?"on":""}" data-act="rir:${ex.id}:${i}:${v}">${v===3?"3+":v}</button>`).join("")}</div>`:""}${hp&&r.done&&i===hardAt?`<div class="hard"><span class="muted small">Hardest part?</span>${hp.concat(["All fine"]).map((v,j)=>`<button class="chip ${r.hard===v?"on":""}" data-act="hard:${ex.id}:${i}:${j}">${esc(v)}</button>`).join("")}</div>`:""}`).join("")}
+        <button class="tick ${r.done?"on":""}" data-act="check:${ex.id}:${i}" aria-label="Set ${i+1} done">${r.done?CHECK:""}</button>${(F.rir||ex.st)&&r.done&&!ex.bw?`<div class="rir"><span class="muted small">Reps left in the tank?</span>${[0,1,2,3].map(v=>`<button class="chip ${r.rir===v?"on":""}" data-act="rir:${ex.id}:${i}:${v}">${v===3?"3+":v}</button>`).join("")}</div>`:""}${hp&&r.done&&i===hardAt?`<div class="hard"><span class="muted small">Hardest part?</span>${hp.concat(["All fine"]).map((v,j)=>`<button class="chip ${r.hard===v?"on":""}" data-act="hard:${ex.id}:${i}:${j}">${esc(v)}</button>`).join("")}</div>`:""}`).join("")}
       </div>${F.addSet?`<div class="row"><button class="btn quiet small" data-act="addset:${ex.id}">+ Add set</button>${rows.length>ex.sets&&!rows[rows.length-1].done?`<button class="btn ghost small" data-act="delset:${ex.id}">Remove set</button>`:""}</div>`:""}
       ${canSwap?(swapOpen===ex.id?`<div class="swapbox"><b class="small">Do this instead:</b><div class="row">${alts.filter(a=>a.id!==ex.id&&!w.exercises.some(e=>e.id===a.id)).map(a=>`<button class="chip" data-act="swap:${esc(orig.id)}:${esc(a.id)}">${esc(a.name)}</button>`).join("")}${ex.swapFor?`<button class="chip" data-act="swap:${esc(orig.id)}:-">Back to ${esc(orig.name)}</button>`:""}<button class="chip" data-act="swapopen:-">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="swapopen:${esc(ex.id)}">🔁 Taken? Swap exercise</button>`):""}${painHTML(ex)}</section>`;
   };
@@ -1328,6 +1386,7 @@ function coachProgram(m){
   <section class="card"><div class="row between"><h2>Live programma</h2><span class="pill good">wat ${ATHLETE} ziet</span></div>
   ${live?`<p class="muted small" style="margin:0">${esc(live.block||"")}${live.approvedAt?" · goedgekeurd "+fmtDate(live.approvedAt):""} · doel ${live.goalMin||2}–${live.goalMax||3}×/week · volgende: ${esc(nextKey()||"–")}</p>`:""}
   ${(()=>{const pi=phaseInfo();return pi?`<p class="small" style="margin:0"><b>Fase ${pi.i+1} van ${pi.n}</b> · week ${pi.week} van ${pi.weeks}${pi.name?" · "+esc(pi.name):""}. De tabel toont de sets van deze fase; de topsets verspringen vanzelf per fase.</p>`:""})()}
+  ${styleOn()?`<p class="small" style="margin:0"><b>Programmastijl: ${esc(STY[live.style.id])}</b>${live.style.id==="wave"?" · "+esc(styleLine()):""}. De hoofdlifts volgen de stijl; kies of wijzig ze op de coachpagina.</p>`:""}
   ${live?programHTML(Object.assign({},live,{workouts:workouts()})):`<p class="muted">Nog geen live programma. Keur een voorstel goed.</p>`}</section>
   ${live?`<section class="card"><h3>Bericht voor ${ATHLETE}</h3><textarea id="cnote">${esc(noteDraft)}</textarea><div class="row"><button class="btn small" data-act="savenote">Bericht opslaan</button><span class="muted small">Verschijnt bovenaan haar app (Engels).</span></div></section>`:""}
   <p class="muted small">Nieuwe voorstellen schrijft Claude in het concept. Niets verschijnt bij ${ATHLETE} tot jij goedkeurt.</p>`;
@@ -1358,7 +1417,7 @@ function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&row
   const ex=(aw().exercises||[]).find(q=>q.id===exId)||{};const {min}=parseReps(ex.isTop&&i?ex.bo.reps:ex.reps);const inc=ex.inc||2.5;
   if(ex.isTop&&i===0){if(r.rir!=null)toast(r.rir===0||(parseInt(r.r)||0)<min?"That was all-out. A bit lighter next time, we keep 1–2 in the tank 💛":r.rir>=2?"Reps in the tank: next time this goes up ⬆️":"Perfect effort. Exactly where we want it 👌");persist(true);render();return}
   let d=0;if(r.rir!=null){if(r.rir>=3)d=inc;else if(r.rir===0||(parseInt(r.r)||0)<min)d=-inc}
-  if(ex.assist)d=-d;
+  if(ex.assist)d=-d;if(ex.st==="5x5"&&d>0)d=0;
   const nw=floorW(ex,Math.max(0,roundTo(num(r.w)+d,inc)));let changed=false;
   if(r.rir!=null)rows.forEach((q,j)=>{if(j>i&&!q.done&&num(q.w)!==nw){q.w=fmtKg(nw);changed=true}});
   if(changed)toast(ex.assist?`Next set: ${fmtKg(nw)} kg of help`:d>0?`Nice! Next set: ${fmtKg(nw)} kg ⬆️`:d<0?`Next set: ${fmtKg(nw)} kg, that's fine 💛`:`Next set stays at ${fmtKg(nw)} kg`);
@@ -1398,10 +1457,10 @@ async function saveWorkout(){
   w.exercises.forEach(ex=>(active.sets[ex.id]||[]).forEach((r,i)=>{if(r.done&&r.at)ticks.push({k:ex.id+":"+i,ex:ex.id,at:r.at})}));
   ticks.sort((a,b)=>a.at-b.at);const dts={},exTimes={};let prev=t0;
   ticks.forEach(t=>{const d=Math.max(0,Math.round((t.at-prev)/1000));dts[t.k]=d;exTimes[t.ex]=(exTimes[t.ex]||0)+d;prev=t.at});
-  const sets=[];w.exercises.forEach(ex=>(active.sets[ex.id]||[]).forEach((r,i)=>sets.push(Object.assign({ex:ex.id,name:ex.name,lift:ex.lift||null,set:i+1,w:ex.bw?0:num(r.w),r:parseInt(r.r)||0,done:!!r.done,pet:r.done&&r.pet||null,rir:r.done&&r.rir!=null?r.rir:null,at:r.done&&r.at?Math.round((r.at-t0)/1000):null,dt:dts[ex.id+":"+i]??null},ex.isTop&&i===0?{top:true,tr:parseReps(ex.reps).min}:{},ex.bw?{bw:true}:{},ex.assist?{assist:true}:{},r.done&&r.hard?{hard:r.hard}:{},ex.swapFor?{swapFor:ex.swapFor}:{}))));
+  const sets=[];w.exercises.forEach(ex=>(active.sets[ex.id]||[]).forEach((r,i)=>sets.push(Object.assign({ex:ex.id,name:ex.name,lift:ex.lift||null,set:i+1,w:ex.bw?0:num(r.w),r:parseInt(r.r)||0,done:!!r.done,pet:r.done&&r.pet||null,rir:r.done&&r.rir!=null?r.rir:null,at:r.done&&r.at?Math.round((r.at-t0)/1000):null,dt:dts[ex.id+":"+i]??null},ex.isTop&&i===0?{top:true,tr:parseReps(ex.reps).min}:{},ex.bw?{bw:true}:{},ex.assist?{assist:true}:{},r.done&&r.hard?{hard:r.hard}:{},ex.swapFor?{swapFor:ex.swapFor}:{},ex.st?{stg:ex.st+":"+ex.reps}:{},ex.lt?{lt:true}:{}))));
   const now=Date.now();const lastSetSec=ticks.length?Math.round((ticks[ticks.length-1].at-t0)/1000):null;const prs=activePRs();const volume=Math.round(volumeOf(sets));
   const doc={workout:active.key,workoutName:w.name,block:live.block||null,startedAt:active.startedAt,finishedAt:now,durationMin:Math.max(1,Math.round((now-active.startedAt)/60000)),durationSec:Math.round((now-t0)/1000),lastSetSec,exTimes,timing:"v1",feel:active.feel||null,note:(active.note||"").slice(0,2000),sets,volume,prs,by:me||null};
-  if(active.short)doc.short=true;{const pi=phaseInfo();if(pi)doc.phase=pi.i+1}
+  if(active.short)doc.short=true;{const pi=phaseInfo();if(pi)doc.phase=pi.i+1}{const si=styleInfo();if(si){doc.style=si.id;if(si.id==="wave"){doc.stylePhase=si.i+1;if(si.light)doc.light=true}}}
   const report=F.report?buildReport(doc):null;
   const badgesBefore=badges().filter(b=>b.got).map(b=>b.name);
   const finish=(saved)=>{

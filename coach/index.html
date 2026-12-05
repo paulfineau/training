@@ -45,6 +45,11 @@ a{color:var(--accent)}
 code{font-size:12px;word-break:break-all;background:var(--soft);padding:2px 6px;border-radius:6px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:9}
 svg text{font-family:var(--body)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.opt:first-of-type{border-top:0}
+.opt input{margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}.opt span{display:flex;flex-direction:column}
 </style>
 </head>
 <body>
@@ -78,6 +83,16 @@ if (KEY && !P.get("k")) try { history.replaceState(null, "", location.pathname +
 let lang = (() => { try { return localStorage.getItem("training-coach:lang") === "en" ? "en" : "nl"; } catch (e) { return "nl"; } })();
 const tr = (nl, en) => lang === "en" ? en : nl;
 document.documentElement.lang = lang;
+// Programmastijlen: [id, Nederlands, Engels, uitleg NL, uitleg EN]. Leeg id = individueel programma (geen style in program/live).
+const STYLES = [
+  ["", "Individueel", "Individual", "Het programma zoals het geschreven is. Er verandert niets.", "The programme as written. Nothing changes."],
+  ["5x5", "5 × 5", "5 × 5", "Squat en bench/push 5 × 5 op één gewicht, deadlift 3 × 5. Alles gehaald = zwaarder; twee keer na elkaar niet = 10% terug.", "Squat and bench/push 5 × 5 on one weight, deadlift 3 × 5. All reps done = heavier; missed twice in a row = 10% back."],
+  ["wave", "8 / 5 / 3 / 2 / singles", "8 / 5 / 3 / 2 / singles", "4 weken 4 × 8, dan 5 × 5, 5 × 3, 5 × 2 en 5 × 1. Het gewicht volgt de reps over. Daarna opnieuw vanaf 8 reps.", "4 weeks of 4 × 8, then 5 × 5, 5 × 3, 5 × 2 and 5 × 1. Weight follows reps left. Then it restarts at 8 reps."],
+  ["hyper", "High volume hypertrofie", "High-volume hypertrophy", "Squat en bench/push 4 × 8–12, deadlift 3 × 6–8. Alle sets bovenaan het bereik = zwaarder.", "Squat and bench/push 4 × 8–12, deadlift 3 × 6–8. All sets at the top of the range = heavier."]
+];
+const ROLES = [["", "Geen hoofdlift", "Not a main lift"], ["squat", "Squat", "Squat"], ["deadlift", "Deadlift", "Deadlift"], ["push", "Bench / push", "Bench / push"]];
+const WAVE = [{ r: 8, s: 4 }, { r: 5, s: 5 }, { r: 3, s: 5 }, { r: 2, s: 5 }, { r: 1, s: 5 }];
+let sty = {};
 let athletes = [], data = {}, sel = null, tab = "overzicht", err = null, newAth = { naam: "", busy: false, res: null }, drafts = {};
 
 function post(b) {
@@ -146,7 +161,7 @@ function cardHTML(a) {
   const d = data[a.id]; if (!d) return "";
   const s = stats(d); const p = d.program;
   const goal = p ? `${p.goalMin || 2}–${p.goalMax || 3}` : "–";
-  return `<section class="card"><div class="row between"><h2>${esc(a.naam)}</h2>${s.thisWeek >= ((p && p.goalMin) || 2) ? `<span class="pill good">${tr("doel gehaald", "goal reached")}</span>` : ""}</div>
+  return `<section class="card"><div class="row between"><h2>${esc(a.naam)}</h2>${p && p.style && p.style.id ? `<span class="pill lilac">${esc(styName(p.style.id))}</span>` : ""}${s.thisWeek >= ((p && p.goalMin) || 2) ? `<span class="pill good">${tr("doel gehaald", "goal reached")}</span>` : ""}</div>
     <div class="stat"><div><span class="eyebrow">${tr("Deze week", "This week")}</span><b>${s.thisWeek}</b><span class="muted small">${tr("doel", "goal")} ${goal}</span></div><div><span class="eyebrow">${tr("4 weken", "4 weeks")}</span><b>${s.last4}</b><span class="muted small">${tr("trainingen", "workouts")}</span></div><div><span class="eyebrow">Records</span><b>${s.prs}</b><span class="muted small">${tr("laatste 2 wk", "last 2 wks")}</span></div></div>
     <span class="muted small">${s.last ? `${tr("Laatst", "Last")}: ${esc(s.last.workoutName || s.last.workout)} · ${fmtD(s.last.finishedAt)}${s.last.feel ? " · " + esc(s.last.feel) : ""}` : tr("Nog geen training in de app", "No workout in the app yet")}${p ? "" : " · " + tr("nog geen programma", "no programme yet")}</span>
     <div class="row">${s.painNew.length ? `<span class="pill warn">🩹 ${s.painNew.length} ${tr("pijnmelding" + (s.painNew.length > 1 ? "en" : ""), "pain report" + (s.painNew.length > 1 ? "s" : ""))}</span>` : ""}${s.fbOpen.length ? `<span class="pill lilac">💬 ${s.fbOpen.length} ${tr("feedback open", "open feedback")}</span>` : ""}${s.noReact ? `<span class="pill">${s.noReact} ${tr("zonder reactie", "without reaction")}</span>` : ""}</div>
@@ -155,7 +170,7 @@ function cardHTML(a) {
 function renderAthlete(m) {
   const a = athletes.find(x => x.id === sel); const d = data[sel]; if (!a || !d) { sel = null; return render(); }
   const s = stats(d);
-  const tabs = [["overzicht", tr("Overzicht", "Overview")], ["pijn", `${tr("Pijn", "Pain")}${s.painNew.length ? " · " + s.painNew.length : ""}`], ["feedback", `Feedback${s.fbOpen.length ? " · " + s.fbOpen.length : ""}`], ["schakelaars", tr("Schakelaars", "Switches")], ["link", "Link"]];
+  const tabs = [["overzicht", tr("Overzicht", "Overview")], ["pijn", `${tr("Pijn", "Pain")}${s.painNew.length ? " · " + s.painNew.length : ""}`], ["feedback", `Feedback${s.fbOpen.length ? " · " + s.fbOpen.length : ""}`], ["programma", tr("Programma", "Programme")], ["schakelaars", tr("Schakelaars", "Switches")], ["link", "Link"]];
   let html = `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-act="tab:${k}">${l}</button>`).join("")}</div>`;
   if (tab === "overzicht") html += overview(a, d, s);
   if (tab === "pijn") html += `<section class="card"><h3>${tr("Pijnmeldingen", "Pain reports")}</h3>${d.pain.length ? d.pain.map(p => `<div class="item"><div class="row between"><b>${esc(p.where)} · ${esc(p.score)}/10</b><span class="muted small">${fmtD(p.at)}</span></div><span class="small">${tr("Bij", "During")} ${esc(p.name || p.ex)}${p.workout ? " (" + tr("training", "workout") + " " + esc(p.workout) + ")" : ""}</span>${p.note ? `<span class="muted small">“${esc(p.note)}”</span>` : ""}</div>`).join("") : `<p class="muted small" style="margin:0">${tr("Nog geen meldingen.", "No reports yet.")}</p>`}</section>`;
@@ -165,6 +180,7 @@ function renderAthlete(m) {
       <textarea data-reply="${esc(f.id)}" placeholder="${tr("Jouw antwoord", "Your reply")} (${esc(a.naam)} ${tr("ziet dit in de app", "sees this in the app")})">${esc(dr.reply)}</textarea>
       <div class="row"><select data-status="${esc(f.id)}" style="width:auto">${[["", "Status…"]].concat(STATUS).map(([o, en]) => `<option ${dr.status === o ? "selected" : ""} value="${o}">${o ? tr(o, en) : "Status…"}</option>`).join("")}</select><button class="btn small" data-act="reply:${esc(f.id)}">${tr("Bewaren", "Save")}</button>${f.reply ? `<span class="pill good">${tr("beantwoord", "answered")}</span>` : ""}</div></div>`;
   }).join("") : `<p class="muted small" style="margin:0">${tr("Nog geen feedback.", "No feedback yet.")}</p>`}</section>`;
+  if (tab === "programma") html += styleTab(a, d);
   if (tab === "schakelaars") {
     const f = features(d);
     html += `<section class="card"><h3>${tr("Wat ziet", "What does")} ${esc(a.naam)}${tr("?", " see?")}</h3><p class="muted small" style="margin:0">${tr("Wijzigingen zijn meteen bewaard;", "Changes are saved right away;")} ${esc(a.naam)} ${tr("ziet ze bij de volgende opening (of binnen een minuut).", "sees them the next time the app opens (or within a minute).")}</p>
@@ -203,6 +219,77 @@ function chart(L) {
     <text x="${P}" y="${H - 4}" font-size="11" fill="currentColor" opacity=".6">${fmtD(t0)}</text><text x="${W - 6}" y="${H - 4}" font-size="11" fill="currentColor" opacity=".6" text-anchor="end">${fmtD(t1)}</text></svg></div>`;
 }
 
+// ---------- programmastijl per atleet ----------
+const styName = id => { const x = STYLES.find(q => q[0] === (id || "")) || STYLES[0]; return tr(x[1], x[2]); };
+function progExercises(p) {
+  const seen = {}, out = []; const o = Array.isArray(p.order) ? p.order : Object.keys(p.workouts || {});
+  o.filter(k => p.workouts[k]).forEach(k => (p.workouts[k].exercises || []).forEach(e => { if (e.bonus || e.bw || e.assist) return; if (seen[e.id]) { seen[e.id].in.push(p.workouts[k].short || k); return; } out.push(seen[e.id] = Object.assign({}, e, { in: [p.workouts[k].short || k] })); }));
+  return out;
+}
+function autoRole(e) { const l = String(e.lift || "").toLowerCase(); return l === "squat" ? "squat" : l === "deadlift" ? "deadlift" : l === "bench" ? "push" : ""; }
+function styDraft(id) {
+  if (!sty[id]) { const p = data[id].program || {}, s = p.style || {}; const lifts = {};
+    progExercises(p).forEach(e => { const r = s.lifts ? s.lifts[e.id] || "" : autoRole(e); if (r) lifts[e.id] = r; });
+    sty[id] = { id: s.id || "", light: !!s.light, perWeek: +s.perWeek || +p.goalMin || 2, lifts, preview: false, restart: false }; }
+  return sty[id];
+}
+function scheme(sid, role) { return sid === "5x5" ? (role === "deadlift" ? "3 × 5" : "5 × 5") : sid === "hyper" ? (role === "deadlift" ? "3 × 6–8" : "4 × 8–12") : "4 × 8"; }
+// Startgewicht zoals de app het berekent: beste recente set (Epley, zelfde reps over) omgerekend naar de reps van de stijl
+function startW(d, e, sid, role) {
+  const inc = +e.inc || 2.5, st = inc >= 2.5 ? 2.5 : inc, rnd = w => Math.max(+e.min || 0, Math.round(w / st) * st); // zelfde afronding als de app
+  let L = null; for (const x of d.sessions) { const q = (x.sets || []).filter(z => z.ex === e.id && z.done && +z.w > 0 && !z.lt); if (q.length) { L = q; break; } }
+  if (!L) return { w: rnd(+e.start || 0), from: null };
+  let best = 0, bs = null; L.forEach(z => { const left = z.rir == null ? 2 : Math.min(z.rir, 3); const v = (+z.w) * (1 + ((+z.r || 0) + left) / 30); if (v > best) { best = v; bs = z; } });
+  const R = sid === "5x5" ? 5 : sid === "hyper" ? (role === "deadlift" ? 7 : 10) : 8, res = sid === "5x5" ? 3 : 2;
+  return { w: rnd(best / (1 + (R + res) / 30)), from: bs };
+}
+function waveNow(d, s) {
+  const per = Math.max(1, +s.perWeek || +(d.program || {}).goalMin || 2), n = d.sessions.filter(x => !x.imported && x.finishedAt >= (+s.startAt || 0)).length;
+  const wk = Math.floor(n / per), plen = s.light ? 5 : 4, i = Math.floor(wk / plen) % 5, w = wk % plen;
+  if (s.light && w === 4) return tr("lichte week", "light week");
+  return `${WAVE[i].r === 1 ? "singles" : WAVE[i].r + " reps"} · week ${w + 1} ${tr("van", "of")} 4`;
+}
+function styleTab(a, d) {
+  const p = d.program; if (!p || !p.workouts) return `<section class="card"><h3>${tr("Programmastijl", "Programme style")}</h3><p class="muted small" style="margin:0">${tr("Nog geen programma. Schrijf eerst een programma (of vraag het aan Claude).", "No programme yet. Write a programme first (or ask Claude).")}</p></section>`;
+  const dr = styDraft(a.id), cur = p.style || {}, exs = progExercises(p), n = esc(a.naam);
+  let html = `<section class="card"><div class="row between"><h3>${tr("Programmastijl", "Programme style")}</h3><span class="pill lilac">${tr("nu", "now")}: ${esc(styName(cur.id))}${cur.id === "wave" ? " · " + waveNow(d, cur) : ""}</span></div>
+    <p class="muted small" style="margin:0">${tr("De stijl bepaalt enkel sets, reps en progressie van squat, deadlift en bench/push. Oefeningen, trainingsdagen en accessoires blijven zoals in het programma.", "The style only sets the sets, reps and progression of squat, deadlift and bench/push. Exercises, training days and accessories stay as written in the programme.")}</p>
+    <div>${STYLES.map(x => `<label class="opt"><input type="radio" name="sty" data-sty="${x[0]}" ${dr.id === x[0] ? "checked" : ""}><span><b>${esc(tr(x[1], x[2]))}</b><span class="muted small">${esc(tr(x[3], x[4]))}</span></span></label>`).join("")}</div>
+    ${dr.id === "wave" ? `<label class="sw"><span>${tr("Lichte week na elke fase", "Light week after each phase")}<br><span class="muted small">${tr("15% lichter en één set minder. Uit = 20 weken, aan = 25 weken.", "15% lighter and one set less. Off = 20 weeks, on = 25 weeks.")}</span></span><input type="checkbox" class="toggle" data-stylight ${dr.light ? "checked" : ""}></label>
+      <label class="sw"><span>${tr("Trainingen per week", "Workouts per week")}<br><span class="muted small">${tr("Zoveel afgewerkte trainingen tellen als één week.", "This many finished workouts count as one week.")}</span></span><select data-styper style="width:auto">${[1, 2, 3, 4, 5, 6].map(v => `<option ${dr.perWeek === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
+  </section>`;
+  if (dr.id) html += `<section class="card"><h3>${tr("Hoofdlifts", "Main lifts")}</h3><p class="muted small" style="margin:0">${tr("Welke oefeningen volgen de stijl? Kies bij een alternatieve push 'Bench / push'.", "Which exercises follow the style? For an alternative push, choose 'Bench / push'.")}</p>
+    ${exs.map(e => `<label class="sw"><span>${esc(e.name)} <span class="muted small">${esc(e.in.join(", "))}</span></span><select data-role="${esc(e.id)}" style="width:auto">${ROLES.map(r => `<option value="${r[0]}" ${(dr.lifts[e.id] || "") === r[0] ? "selected" : ""}>${tr(r[1], r[2])}</option>`).join("")}</select></label>`).join("")}</section>`;
+  const mains = exs.filter(e => dr.lifts[e.id]);
+  if (!dr.preview) return html + `<div class="row"><button class="btn" data-act="stypreview">${tr("Voorbeeld tonen", "Show preview")}</button></div>`;
+  const same = (cur.id || "") === dr.id;
+  html += `<section class="card" style="border-color:var(--accent)"><h3>${tr("Voorbeeld", "Preview")}: ${esc(styName(dr.id))}</h3>`;
+  if (!dr.id) html += `<p class="small" style="margin:0">${cur.id ? tr(`De stijl wordt verwijderd. ${n} volgt opnieuw het programma zoals het geschreven is.`, `The style is removed. ${n} follows the programme as written again.`) : tr(`${n} staat al op Individueel. Er verandert niets.`, `${n} is already on Individual. Nothing changes.`)}</p>`;
+  else if (!mains.length) html += `<p class="small" style="margin:0">${tr("Kies minstens één hoofdlift.", "Choose at least one main lift.")}</p>`;
+  else html += `<table><tr><th>${tr("Hoofdlift", "Main lift")}</th><th>Sets</th><th>${tr("Start", "Start")}</th><th>${tr("Uit", "From")}</th></tr>${mains.map(e => { const role = dr.lifts[e.id], w = startW(d, e, dr.id, role); return `<tr><td>${esc(e.name)}</td><td>${scheme(dr.id, role)}</td><td>~${fmtKg(w.w)} kg</td><td class="muted">${w.from ? fmtKg(+w.from.w) + " × " + (+w.from.r || 0) : tr("startgewicht", "start weight")}</td></tr>`; }).join("")}</table>
+    <p class="muted small" style="margin:0">${dr.id === "wave" ? tr(`Daarna 5 × 5, 5 × 3, 5 × 2 en 5 × 1, telkens 4 weken${dr.light ? " met een lichte week ertussen" : ""}; ${dr.perWeek} trainingen = één week. `, `Then 5 × 5, 5 × 3, 5 × 2 and 5 × 1, 4 weeks each${dr.light ? " with a light week in between" : ""}; ${dr.perWeek} workouts = one week. `) : ""}${same && !dr.restart ? tr("Deze stijl loopt al: de gewichten gaan gewoon verder, de startgewichten hierboven gelden enkel voor nieuwe hoofdlifts.", "This style is already running: weights simply continue, the start weights above only apply to new main lifts.") : tr("Gaat in vanaf de volgende training. De app vraagt na elke set van een hoofdlift hoeveel reps er over waren.", "Starts from the next workout. After each main-lift set the app asks how many reps were left.")}</p>
+    ${same && dr.id === "wave" ? `<label class="sw"><span>${tr("Opnieuw starten bij week 1 (8 reps)", "Restart at week 1 (8 reps)")}</span><input type="checkbox" class="toggle" data-styrestart ${dr.restart ? "checked" : ""}></label>` : ""}`;
+  html += `<div class="row"><button class="btn" data-act="styapply" ${dr.busy || (dr.id && !mains.length) || (!dr.id && !cur.id) ? "disabled" : ""}>${dr.busy ? tr("Bezig…", "Working…") : tr("Toepassen", "Apply")}</button><button class="btn quiet" data-act="stycancel">${tr("Annuleren", "Cancel")}</button></div></section>`;
+  return html;
+}
+async function applyStyle() {
+  const id = sel, a = athletes.find(x => x.id === id), dr = sty[id]; if (!a || !dr) return;
+  dr.busy = true; render();
+  try {
+    await loadOne(a); // eerst de recentste versie van het programma ophalen
+    const d = data[id], p = d.program; if (!p) throw new Error(tr("geen programma", "no programme"));
+    const next = Object.assign({}, p), old = p.style || {};
+    if (!dr.id) delete next.style;
+    else { const lifts = {}; progExercises(p).forEach(e => { if (dr.lifts[e.id]) lifts[e.id] = dr.lifts[e.id]; });
+      next.style = { id: dr.id, lifts, startAt: old.id === dr.id && !dr.restart && old.startAt ? old.startAt : Date.now() };
+      if (dr.id === "wave") { next.style.light = !!dr.light; next.style.perWeek = dr.perWeek; } }
+    await post({ a: "docPut", ath: id, docs: [{ path: "program/live", json: JSON.stringify(next), ts: Date.now() }] });
+    d.program = d.docs["program/live"] = next; delete sty[id];
+    toast(tr("Programmastijl toegepast", "Programme style applied"));
+  } catch (er) { dr.busy = false; toast(tr("Niet gelukt", "Failed") + ": " + er.message); }
+  render();
+}
+
 async function saveProfile(id, patch) {
   const d = data[id]; const prof = Object.assign({}, d.profile, patch);
   await post({ a: "docPut", ath: id, docs: [{ path: "config/profile", json: JSON.stringify(prof), ts: Date.now() }] });
@@ -216,6 +303,9 @@ document.addEventListener("click", async e => {
   else if (a === "reload") { await loadAll(); toast(tr("Vernieuwd", "Refreshed")); }
   else if (a === "lang") { lang = lang === "en" ? "nl" : "en"; try { localStorage.setItem("training-coach:lang", lang); } catch (er) {} document.documentElement.lang = lang; render(); }
   else if (a === "tab") { tab = x; render(); }
+  else if (a === "stypreview") { styDraft(sel).preview = true; render(); }
+  else if (a === "stycancel") { delete sty[sel]; render(); }
+  else if (a === "styapply") { await applyStyle(); }
   else if (a === "copy") { try { await navigator.clipboard.writeText(x); toast(tr("Link gekopieerd", "Link copied")); } catch (er) { toast(tr("Kopiëren lukte niet, selecteer de link", "Copying failed, select the link")); } }
   else if (a === "create") {
     const naam = ($("#newname").value || "").trim(); if (!naam) return toast(tr("Vul een naam in", "Enter a name"));
@@ -245,6 +335,11 @@ document.addEventListener("input", e => {
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.dataset.status) { const f = data[sel].feedback.find(q => q.id === t.dataset.status); const dr = drafts[t.dataset.status] || (drafts[t.dataset.status] = { reply: f.reply || "", status: f.status || "" }); dr.status = t.value; }
+  if (t.dataset.sty !== undefined) { const dr = styDraft(sel); dr.id = t.dataset.sty; dr.preview = false; dr.restart = false; render(); }
+  if (t.dataset.stylight !== undefined) { const dr = styDraft(sel); dr.light = t.checked; render(); }
+  if (t.dataset.styper !== undefined) { const dr = styDraft(sel); dr.perWeek = +t.value || 2; render(); }
+  if (t.dataset.styrestart !== undefined) { const dr = styDraft(sel); dr.restart = t.checked; render(); }
+  if (t.dataset.role !== undefined) { const dr = styDraft(sel); if (t.value) dr.lifts[t.dataset.role] = t.value; else delete dr.lifts[t.dataset.role]; render(); }
   if (t.dataset.feat) {
     const d = data[sel]; const f = features(d); f[t.dataset.feat] = t.checked;
     try { await saveProfile(sel, { features: f }); toast(tr("Bewaard", "Saved")); } catch (er) { t.checked = !t.checked; toast(tr("Niet gelukt", "Failed")); }
