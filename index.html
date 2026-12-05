@@ -654,7 +654,11 @@ function newRows(ex){
   if(ex.isTop)return Array.from({length:ex.sets},(_,i)=>i?{w:fmtKg(boW(ex,s.w)),r:String(ex.bo.reps),done:false}:{w:fmtKg(s.w),r:String(min),done:false,top:true,tr:min});
   return Array.from({length:ex.sets},()=>({w:fmtKg(s.w),r:String(min),done:false}));
 }
-function followTop(ex){const rows=active&&active.sets[ex.id];if(!ex.isTop||!rows||!rows[0])return [];const v=fmtKg(boW(ex,rows[0].w));const ch=[];rows.forEach((q,j)=>{if(j&&!q.done&&q.w!==v){q.w=v;ch.push(j)}});return ch}
+/* back-offs: pct% under the top set when she had the planned 1-2 reps left; known reps left on the top set scale them
+   (more left or more reps = heavier back-offs, none left or reps missed = lighter), never above the top set */
+function boFromTop(ex,r0){const base=boW(ex,r0.w);if(!r0.done||r0.rir==null)return base;const R=parseReps(ex.reps).min,r=parseInt(r0.r)||0,left=r0.rir>=3?3.5:r0.rir;
+  return floorW(ex,Math.min(num(r0.w),roundTo(num(r0.w)*(1-((ex.bo&&ex.bo.pct)||10)/100)*(1+(r+left)/30)/(1+(R+1.5)/30),ex.inc||2.5)))}
+function followTop(ex){const rows=active&&active.sets[ex.id];if(!ex.isTop||!rows||!rows[0])return [];const v=fmtKg(boFromTop(ex,rows[0]));const ch=[];rows.forEach((q,j)=>{if(j&&!q.done&&q.w!==v){q.w=v;ch.push(j)}});return ch}
 function syncRows(){
   const w=aw();if(!w)return;const keep=new Set();
   exIn(w).forEach(ex=>{keep.add(ex.id);const rows=active.sets[ex.id];if(!rows){active.sets[ex.id]=newRows(ex);return}
@@ -1415,7 +1419,7 @@ function warmSets(w){w=num(w);const out=[];const seen=new Set();
 function hasWarm(w,ex){return !!(F.warmup&&!isBonus(ex)&&!ex.bw&&!ex.assist&&!ex.nowarm&&mainEx(w).slice(0,3).some(e=>e.id===ex.id))}
 function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&rows[i];if(!r)return;r.rir=r.rir===v?null:v;
   const ex=(aw().exercises||[]).find(q=>q.id===exId)||{};const {min}=parseReps(ex.isTop&&i?ex.bo.reps:ex.reps);const inc=ex.inc||2.5;
-  if(ex.isTop&&i===0){if(r.rir!=null)toast(r.rir===0||(parseInt(r.r)||0)<min?"That was all-out. A bit lighter next time, we keep 1–2 in the tank 💛":r.rir>=2?"Reps in the tank: next time this goes up ⬆️":"Perfect effort. Exactly where we want it 👌");persist(true);render();return}
+  if(ex.isTop&&i===0){const ch=followTop(ex).length,bw=rows[1]&&!rows[1].done?` Lighter sets: ${rows[1].w} kg.`:"";if(r.rir!=null)toast((r.rir===0||(parseInt(r.r)||0)<min?"That was all-out. A bit lighter next time, we keep 1–2 in the tank 💛":r.rir>=2?"Reps in the tank: next time this goes up ⬆️":"Perfect effort. Exactly where we want it 👌")+(ch?bw:""));persist(true);render();return}
   let d=0;if(r.rir!=null){if(r.rir>=3)d=inc;else if(r.rir===0||(parseInt(r.r)||0)<min)d=-inc}
   if(ex.assist)d=-d;if(ex.st==="5x5"&&d>0)d=0;
   const nw=floorW(ex,Math.max(0,roundTo(num(r.w)+d,inc)));let changed=false;
