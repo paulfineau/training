@@ -416,7 +416,7 @@ const SCOPE=(window.__TRAINING&&window.__TRAINING.scope)||"x";const LS="training
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const LIFTN={squat:"Squat",bench:"Bench press",deadlift:"Deadlift"};
 const EMOJIS=["💪","🔥","👏","😍","🏆","🍑"];
-const THINGS=[[5,"a big house cat","big house cats","🐈"],[30,"a golden retriever","golden retrievers","🐕"],[100,"a giant panda","giant pandas","🐼"],[300,"a grand piano","grand pianos","🎹"],[500,"a horse","horses","🐎"],[1000,"a small car","small cars","🚗"],[1800,"a hippo","hippos","🦛"],[4000,"an elephant","elephants","🐘"]];
+const THINGS=[[7,"a bowling ball","bowling balls","🎳"],[20,"a Christmas tree","Christmas trees","🎄"],[25,"a fully packed suitcase","fully packed suitcases","🧳"],[30,"a golden retriever","golden retrievers","🐕"],[40,"a wheel of parmesan","wheels of parmesan","🧀"],[45,"a flat-pack wardrobe","flat-pack wardrobes","📦"],[60,"a sofa","sofas","🛋️"],[70,"a washing machine","washing machines","🧺"],[100,"a giant panda","giant pandas","🐼"],[130,"an arcade machine","arcade machines","🕹️"],[150,"a sumo wrestler","sumo wrestlers","🤼"],[190,"a lion","lions","🦁"],[200,"a motorbike","motorbikes","🏍️"],[250,"a hot air balloon","hot air balloons","🎈"],[300,"a vending machine full of snacks","vending machines full of snacks","🍫"],[350,"a jet ski","jet skis","🚤"],[400,"a grand piano","grand pianos","🎹"],[450,"a polar bear","polar bears","🐻‍❄️"],[500,"a camel","camels","🐪"],[600,"a moose","moose","🫎"],[700,"a cow","cows","🐄"],[900,"a tiny city car","tiny city cars","🚗"],[1000,"a church bell","church bells","🔔"],[1100,"a great white shark","great white sharks","🦈"],[1200,"a giraffe","giraffes","🦒"],[1250,"a record-breaking pumpkin","record-breaking pumpkins","🎃"],[1800,"a hippo","hippos","🦛"],[2000,"a London taxi","London taxis","🚕"],[2300,"an SUV","SUVs","🚙"],[2700,"a pickup truck","pickup trucks","🛻"],[4500,"an orca","orcas","🐋"],[5500,"an elephant","elephants","🐘"],[7000,"a T. rex","T. rexes","🦖"],[11000,"a school bus","school buses","🚌"],[19000,"a fire truck","fire trucks","🚒"],[30000,"a humpback whale","humpback whales","🐳"]];
 
 let db=null,user=null,me=null,isOwner=false,canWrite=null;
 let lastPetId=null,petTimer=null,shakeLine="";
@@ -843,7 +843,11 @@ function rewardState(r){const n=sessions.length,start=r.startCount||0;const pct=
 function clueAt(r,frac){const start=r.startCount||0;const p=start+frac*(r.target-start);const whole=Math.floor(p+1e-9),part=p-whole;return part<0.01?`after workout ${whole}`:`during workout ${whole+1}, after ${Math.round(part*100)}% of your sets`}
 function shownClues(){const out=[];openRewards().forEach(r=>{if(!r.surprise)return;const st=rewardState(r);if(st.unlocked)return;[[r.hint1,.5],[r.hint2,.8]].forEach((h,i)=>{if(h[0]&&String(h[0]).trim()&&st.pct>=h[1])out.push({id:r.id+":"+i,n:i+1,text:h[0],left:st.left})})});return out}
 function volumeOf(list){const exs=exByKey();return list.reduce((a,x)=>x.done&&!x.assist&&!(exs[x.ex]&&exs[x.ex].assist)?a+num(x.w)*(parseInt(x.r)||0)*((exs[x.ex]&&exs[x.ex].perHand)?2:1):a,0)}
-function compare(kg){let t=null;for(const x of THINGS)if(kg>=x[0])t=x;if(!t)return null;const n=kg/t[0];return n<2?`more than ${t[1]} ${t[3]}`:`about ${Math.round(n)} ${t[2]} ${t[3]}`}
+function compare(kg){kg=num(kg);if(kg<THINGS[0][0])return null;
+  /* afwisselend: alles waar ze 1 tot 8 keer zwaarder dan is, vaste keuze per gewicht (zelfde sessie = zelfde vergelijking) */
+  let c=THINGS.filter(x=>kg>=x[0]&&kg/x[0]<=8);if(!c.length){let t=null;for(const x of THINGS)if(kg>=x[0])t=x;c=[t]}
+  let h=Math.round(kg)*2654435761%4294967296;const t=c[h%c.length];const n=kg/t[0];
+  return n<2?`more than ${t[1]} ${t[3]}`:`about ${Math.round(n)} ${t[2]} ${t[3]}`}
 
 
 /* ---------- workout buddies: collectible drawn animals ---------- */
