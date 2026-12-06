@@ -753,6 +753,7 @@ function suggest(ex){
 }
 function sugText(ex,s){
   const per=ex.perHand?" per hand":"";
+  if(s.kind==="first"&&ex.assist)return `First time: pick the amount of help (kg) so you can do <b>${esc(String(ex.reps))}</b> reps with about 2 reps left. Less help = harder. The app takes it from there.`;
   if(s.kind==="first")return `First time: pick a weight${per} you can do for <b>${esc(String(ex.isTop?parseReps(ex.reps).min:ex.reps))}</b> reps with about 2 reps left in the tank. Type it in, the app takes it from there.`;
   if(s.kind==="bw")return s.last?`Bodyweight · last time <b>${s.last.join(", ")}</b> reps. Try to beat it by one.`:`Bodyweight · aim for <b>${esc(ex.reps)}</b> reps per set.`;
   if(ex.isTop){const R=parseReps(ex.reps).min,b=ex.bo;
