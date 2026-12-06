@@ -1566,7 +1566,8 @@ document.addEventListener("click",e=>{
   else if(a==="rir")setRir(x,+y,+z);
   else if(a==="addset"){const rows=active&&active.sets[x];if(!rows)return;const l=rows[rows.length-1]||{w:"",r:""};rows.push({w:l.w,r:l.r,done:false});persist(true);render()}
   else if(a==="delset"){const rows=active&&active.sets[x];const ex=exByKey()[x];if(!rows||!ex||rows.length<=ex.sets||rows[rows.length-1].done)return;rows.pop();persist(true);render()}
-  else if(a==="warm"){if(!active)return;active.warm=active.warm||{};const rows=active.sets[x]||[];const ws=active.warm[x]||(active.warm[x]=warmSets(rows[0]&&rows[0].w));const q=ws[+y];if(q){q.done=!q.done;persist(true);render()}}
+  else if(a==="warm"){if(!active)return;active.warm=active.warm||{};const rows=active.sets[x]||[];const ws=active.warm[x]||(active.warm[x]=warmSets(rows[0]&&rows[0].w));const q=ws[+y];if(q){q.done=!q.done;persist(true);render();
+    if(q.done&&F.restTimer&&(+y===ws.length-1||ws.every(z=>z.done))&&!rows.some(z=>z.done)){const ex=exByKey()[x];startRest(ex&&ex.rest||90)}}}
   else if(a==="rest-skip"){clearInterval(restTimer);$("#rest").hidden=true;gameClose()}
   else if(a==="game-open"||a.startsWith("gm-"))gameAct(a,x);
   else if(a==="finish"){finishing=true;render();setTimeout(()=>{const f=$("#fnote");f&&f.scrollIntoView({block:"center"})},50)}
