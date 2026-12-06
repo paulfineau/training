@@ -608,6 +608,11 @@ let painFor=null,painDraft={where:"",score:0,note:""},fbDraft={about:"My program
 /* ---------- helpers ---------- */
 function parseReps(r){const m=String(r).match(/(\d+)(?:\s*[-–]\s*(\d+))?/);return m?{min:+m[1],max:+(m[2]||m[1])}:{min:0,max:0}}
 function roundTo(w,inc){const s=inc>=2.5?2.5:(inc||1);return Math.round(w/s)*s}
+/* machines met vaste gewichten: oefeningveld steps = lijst met de gewichten die echt bestaan (stack + schijfjes) */
+function stepsOf(ex){const st=ex&&Array.isArray(ex.steps)?ex.steps.map(Number).filter(x=>!isNaN(x)).sort((a,b)=>a-b):[];return st.length?st:null}
+function rnd(ex,x,inc){const st=stepsOf(ex);if(!st)return roundTo(x,inc||ex&&ex.inc||2.5);return st.reduce((b,v)=>Math.abs(v-x)<Math.abs(b-x)?v:b,st[0])}
+function mv(ex,w,dir,inc){const st=stepsOf(ex);if(!st)return roundTo(w+dir*(inc||ex&&ex.inc||2.5),inc||ex&&ex.inc||2.5);
+  if(dir>0){const n=st.find(v=>v>w+1e-9);return n==null?st[st.length-1]:n}if(dir<0){const n=st.filter(v=>v<w-1e-9).pop();return n==null?st[0]:n}return rnd(ex,w)}
 function fmtKg(w){return (Math.round(w*100)/100).toString().replace(".",mode==="coach"?",":".")}
 function fmtBig(n){return Math.round(n).toLocaleString(mode==="coach"?"nl-BE":"en-GB")}
 function fmtDur(sec){if(sec==null||isNaN(sec))return "–";sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return h?`${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`:`${m}:${String(x).padStart(2,"0")}`}
@@ -677,7 +682,7 @@ function aw(){
 }
 function srLabel(ex){return ex.isTop?`1×${ex.reps}${ex.bo.sets?` + ${ex.bo.sets}×${ex.bo.reps}`:""}`:`${ex.sets}×${ex.reps}`}
 function wr(w,r){return +w>0?`${fmtKg(+w)} kg × ${r}`:`${r} reps`}
-function boW(ex,top){return floorW(ex,roundTo(num(top)*(1-((ex.bo&&ex.bo.pct)||10)/100),ex.inc||2.5))}
+function boW(ex,top){return floorW(ex,Math.min(stepsOf(ex)?mv(ex,num(top),-1):Infinity,rnd(ex,num(top)*(1-((ex.bo&&ex.bo.pct)||10)/100),ex.inc||2.5)))}
 function newRows(ex){
   const s=suggest(ex);const {min}=parseReps(ex.reps);
   if(ex.bw)return Array.from({length:ex.sets},()=>({w:"0",r:String(s.r||min),done:false}));
@@ -687,7 +692,7 @@ function newRows(ex){
 /* back-offs: pct% under the top set when she had the planned 1-2 reps left; known reps left on the top set scale them
    (more left or more reps = heavier back-offs, none left or reps missed = lighter), never above the top set */
 function boFromTop(ex,r0){const base=boW(ex,r0.w);if(!r0.done||r0.rir==null)return base;const R=parseReps(ex.reps).min,r=parseInt(r0.r)||0,left=r0.rir>=3?3.5:r0.rir;
-  return floorW(ex,Math.min(num(r0.w)-(ex.inc||2.5),roundTo(num(r0.w)*(1-((ex.bo&&ex.bo.pct)||10)/100)*(1+(r+left)/30)/(1+(R+1.5)/30),ex.inc||2.5)))}
+  return floorW(ex,Math.min(stepsOf(ex)?mv(ex,num(r0.w),-1):num(r0.w)-(ex.inc||2.5),rnd(ex,num(r0.w)*(1-((ex.bo&&ex.bo.pct)||10)/100)*(1+(r+left)/30)/(1+(R+1.5)/30),ex.inc||2.5)))}
 function followTop(ex){const rows=active&&active.sets[ex.id];if(!ex.isTop||!rows||!rows[0]||rows.some((q,j)=>j&&q.done))return [];const v=fmtKg(boFromTop(ex,rows[0]));const ch=[];rows.forEach((q,j)=>{if(j&&!q.done&&q.w!==v){q.w=v;ch.push(j)}});return ch}
 function syncRows(){
   const w=aw();if(!w)return;const keep=new Set();
@@ -710,16 +715,16 @@ function suggestTop(ex){
   const R=parseReps(ex.reps).min,inc=ex.inc||2.5;const lt=lastTop(ex.id);
   if(!lt)return noStart(ex)?{w:"",kind:"first"}:{w:ex.start,kind:"start"};
   const w=+lt.x.w,r=+lt.x.r||0,ri=lt.x.rir,tr=+lt.x.tr||r;
-  if(tr!==R){const left=ri==null?2:Math.min(ri,3);let nw=roundTo(w*(1+(r+left)/30)/(1+(R+2)/30),inc);if(R<tr&&nw<w)nw=w;return{w:floorW(ex,nw),kind:"phase",from:w}}
-  if(r<R||ri===0)return{w:floorW(ex,Math.max(0,roundTo(w-inc,inc))),kind:"down",from:w};
-  if(ri==null||ri>=2)return{w:roundTo(w+inc,inc),kind:"up",from:w};
+  if(tr!==R){const left=ri==null?2:Math.min(ri,3);let nw=rnd(ex,w*(1+(r+left)/30)/(1+(R+2)/30),inc);if(R<tr&&nw<w)nw=w;return{w:floorW(ex,nw),kind:"phase",from:w}}
+  if(r<R||ri===0)return{w:floorW(ex,Math.max(0,mv(ex,w,-1,inc))),kind:"down",from:w};
+  if(ri==null||ri>=2)return{w:mv(ex,w,1,inc),kind:"up",from:w};
   return{w,kind:"same"};
 }
 /* main lift in a programme style. Light-week sets never count as the baseline. */
 function styleHist(exId){const out=[];for(const s of sessions){const sets=(s.sets||[]).filter(x=>x.ex===exId&&x.done&&+x.w>0&&!x.lt);if(sets.length)out.push(sets);if(out.length>=2)break}return out}
 function suggestStyle(ex){
   const inc=ex.inc||2.5,{min,max}=parseReps(ex.reps),tag=ex.st+":"+ex.reps,h=styleHist(ex.id);
-  const fin=(w,kind,from)=>{if(ex.lt){w=w*.85;kind="light"}return{w:floorW(ex,Math.max(0,roundTo(w,inc))),kind,from}};
+  const fin=(w,kind,from)=>{if(ex.lt){w=w*.85;kind="light"}return{w:floorW(ex,Math.max(0,rnd(ex,w,inc))),kind,from}};
   if(!h.length)return noStart(ex)?{w:"",kind:"first"}:fin(num(ex.start),"start");
   const L=h[0],top=Math.max(...L.map(x=>+x.w));
   if(L[0].stg!==tag){ /* new style or new phase: converted from the best recent set, same reps in reserve */
@@ -747,9 +752,9 @@ function suggest(ex){
   if(!last)return noStart(ex)?{w:"",kind:"first"}:{w:ex.start,kind:"start"};
   const pool=F.rir?last.sets.filter(x=>(+x.r||0)>=min):last.sets;
   if(!pool.length){const lw=Math.min(...last.sets.map(x=>+x.w||0));
-    return ex.assist?{w:roundTo(lw+inc,inc),kind:"down",from:lw}:{w:floorW(ex,Math.max(0,Math.min(num(ex.start)||Infinity,roundTo(lw-inc,inc)))),kind:"down",from:lw}}
+    return ex.assist?{w:mv(ex,lw,1,inc),kind:"down",from:lw}:{w:floorW(ex,Math.max(0,Math.min(num(ex.start)||Infinity,mv(ex,lw,-1,inc)))),kind:"down",from:lw}}
   const w=ex.assist?Math.min(...pool.map(x=>+x.w||0)):Math.max(...pool.map(x=>+x.w||0));const atW=pool.filter(x=>+x.w===w);
-  return pool.length>=ex.sets&&atW.every(x=>+x.r>=max)?{w:Math.max(0,roundTo(w+dir*inc,inc)),kind:"up",from:w}:{w,kind:"same"};
+  return pool.length>=ex.sets&&atW.every(x=>+x.r>=max)?{w:Math.max(0,mv(ex,w,dir,inc)),kind:"up",from:w}:{w,kind:"same"};
 }
 function sugText(ex,s){
   const per=ex.perHand?" per hand":"";
@@ -1197,7 +1202,7 @@ function renderWorkout(m){
       ${ex.cue?`<p class="cue">${esc(ex.cue)}</p>`:""}
       <div class="sug">${sugText(ex,s)}${rec?` <span class="muted">Record: ${wr(rec.w,rec.r)}</span>`:""}</div>
       ${ex.warmup?`<p class="cue">Warm-up: ${esc(ex.warmup)}</p>`:""}
-      ${hasWarm(w,ex)?(()=>{const ws=active.warm&&active.warm[ex.id]||warmSets(rows[0]&&rows[0].w);return ws.length?`<div class="warm"><span class="muted small">Warm-up · doesn't count</span><div class="row">${ws.map((x,j)=>`<button class="chip ${x.done?"on":""}" data-act="warm:${ex.id}:${j}">${x.w} × ${x.r}</button>`).join("")}</div></div>`:""})():""}
+      ${hasWarm(w,ex)?(()=>{const ws=active.warm&&active.warm[ex.id]||warmSets(rows[0]&&rows[0].w,ex);return ws.length?`<div class="warm"><span class="muted small">Warm-up · doesn't count</span><div class="row">${ws.map((x,j)=>`<button class="chip ${x.done?"on":""}" data-act="warm:${ex.id}:${j}">${x.w} × ${x.r}</button>`).join("")}</div></div>`:""})():""}
       <div class="sets"><span class="h">Set</span><span class="h">${ex.bw?"":"kg"}${ex.perHand?" / hand":ex.assist?" help":""}</span><span class="h">Reps</span><span></span>
       ${rows.map((r,i)=>`<span class="n">${r.pr&&r.done?"🏅":ex.isTop&&i===0?"★":i+1}</span>
         ${ex.bw?`<span class="bwc">bodyweight</span>`:`<label class="field"><input id="w-${ex.id}-${i}" inputmode="decimal" data-w="${ex.id}:${i}" value="${esc(r.w)}" aria-label="Weight set ${i+1}"></label>`}
@@ -1448,9 +1453,9 @@ function coachRewards(m){
 }
 
 /* ---------- actions ---------- */
-function warmSets(w){w=num(w);const out=[];const seen=new Set();
-  const add=(kg,r)=>{kg=roundTo(kg,2.5);if(kg<20)kg=20;if(kg>=w||seen.has(kg))return;seen.add(kg);out.push({w:fmtKg(kg),r:String(r),done:false})};
-  if(w>20)add(20,8);[[.5,5],[.7,3],[.85,2]].forEach(([f,r])=>add(w*f,r));return out}
+function warmSets(w,ex){w=num(w);const out=[];const seen=new Set();const st=stepsOf(ex),lo=st?st[0]:20;
+  const add=(kg,r)=>{kg=st?rnd(ex,kg):roundTo(kg,2.5);if(kg<lo)kg=lo;if(kg>=w||seen.has(kg))return;seen.add(kg);out.push({w:fmtKg(kg),r:String(r),done:false})};
+  if(w>lo)add(lo,8);[[.5,5],[.7,3],[.85,2]].forEach(([f,r])=>add(w*f,r));return out}
 function hasWarm(w,ex){return !!(F.warmup&&!isBonus(ex)&&!ex.bw&&!ex.assist&&!ex.nowarm&&mainEx(w).slice(0,3).some(e=>e.id===ex.id))}
 function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&rows[i];if(!r)return;r.rir=r.rir===v?null:v;
   const ex=(aw().exercises||[]).find(q=>q.id===exId)||{};const {min}=parseReps(ex.isTop&&i?ex.bo.reps:ex.reps);const inc=ex.inc||2.5;
@@ -1458,7 +1463,7 @@ function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&row
   let d=0;if(r.rir!=null){if(r.rir>=3)d=inc;else if(r.rir===0||(parseInt(r.r)||0)<min)d=-inc}
   if(ex.assist)d=-d;if(ex.st==="5x5"&&d>0)d=0;
   if(d>0&&!ex.assist&&(ex.isTop&&i>0||rows.some((q,j)=>j<i&&num(q.w)>num(r.w))))d=0; /* nooit terug omhoog: back-offs en sets na een daling */
-  const nw=floorW(ex,Math.max(0,roundTo(num(r.w)+d,inc)));let changed=false;
+  const nw=floorW(ex,Math.max(0,d?mv(ex,num(r.w),Math.sign(d),Math.abs(d)):rnd(ex,num(r.w),inc)));let changed=false;
   if(r.rir!=null)rows.forEach((q,j)=>{if(j>i&&!q.done&&num(q.w)!==nw){q.w=fmtKg(nw);changed=true}});
   if(changed)toast(ex.assist?`Next set: ${fmtKg(nw)} kg of help`:d>0?`Nice! Next set: ${fmtKg(nw)} kg ⬆️`:d<0?`Next set: ${fmtKg(nw)} kg, that's fine 💛`:`Next set stays at ${fmtKg(nw)} kg`);
   persist(true);render()}
@@ -1567,7 +1572,7 @@ document.addEventListener("click",e=>{
   else if(a==="rir")setRir(x,+y,+z);
   else if(a==="addset"){const rows=active&&active.sets[x];if(!rows)return;const l=rows[rows.length-1]||{w:"",r:""};rows.push({w:l.w,r:l.r,done:false});persist(true);render()}
   else if(a==="delset"){const rows=active&&active.sets[x];const ex=exByKey()[x];if(!rows||!ex||rows.length<=ex.sets||rows[rows.length-1].done)return;rows.pop();persist(true);render()}
-  else if(a==="warm"){if(!active)return;active.warm=active.warm||{};const rows=active.sets[x]||[];const ws=active.warm[x]||(active.warm[x]=warmSets(rows[0]&&rows[0].w));const q=ws[+y];if(q){q.done=!q.done;persist(true);render();
+  else if(a==="warm"){if(!active)return;active.warm=active.warm||{};const rows=active.sets[x]||[];const ws=active.warm[x]||(active.warm[x]=warmSets(rows[0]&&rows[0].w,exByKey()[x]));const q=ws[+y];if(q){q.done=!q.done;persist(true);render();
     if(q.done&&F.restTimer&&(+y===ws.length-1||ws.every(z=>z.done))&&!rows.some(z=>z.done)){const ex=exByKey()[x];startRest(ex&&ex.rest||90)}}}
   else if(a==="rest-skip"){clearInterval(restTimer);$("#rest").hidden=true;gameClose()}
   else if(a==="game-open"||a.startsWith("gm-"))gameAct(a,x);
