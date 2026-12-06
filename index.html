@@ -680,8 +680,8 @@ function boW(ex,top){return floorW(ex,roundTo(num(top)*(1-((ex.bo&&ex.bo.pct)||1
 function newRows(ex){
   const s=suggest(ex);const {min}=parseReps(ex.reps);
   if(ex.bw)return Array.from({length:ex.sets},()=>({w:"0",r:String(s.r||min),done:false}));
-  if(ex.isTop)return Array.from({length:ex.sets},(_,i)=>i?{w:fmtKg(boW(ex,s.w)),r:String(ex.bo.reps),done:false}:{w:fmtKg(s.w),r:String(min),done:false,top:true,tr:min});
-  return Array.from({length:ex.sets},()=>({w:fmtKg(s.w),r:String(min),done:false}));
+  if(ex.isTop)return Array.from({length:ex.sets},(_,i)=>i?{w:s.w===""?"":fmtKg(boW(ex,s.w)),r:String(ex.bo.reps),done:false}:{w:fmtW(s.w),r:String(min),done:false,top:true,tr:min});
+  return Array.from({length:ex.sets},()=>({w:fmtW(s.w),r:String(min),done:false}));
 }
 /* back-offs: pct% under the top set when she had the planned 1-2 reps left; known reps left on the top set scale them
    (more left or more reps = heavier back-offs, none left or reps missed = lighter), never above the top set */
@@ -707,7 +707,7 @@ function lastTop(exId){for(const s of sessions){const x=(s.sets||[]).find(x=>x.e
    New phase (other rep target): converted from the last top set with the same reps in reserve. */
 function suggestTop(ex){
   const R=parseReps(ex.reps).min,inc=ex.inc||2.5;const lt=lastTop(ex.id);
-  if(!lt)return{w:ex.start,kind:"start"};
+  if(!lt)return noStart(ex)?{w:"",kind:"first"}:{w:ex.start,kind:"start"};
   const w=+lt.x.w,r=+lt.x.r||0,ri=lt.x.rir,tr=+lt.x.tr||r;
   if(tr!==R){const left=ri==null?2:Math.min(ri,3);let nw=roundTo(w*(1+(r+left)/30)/(1+(R+2)/30),inc);if(R<tr&&nw<w)nw=w;return{w:floorW(ex,nw),kind:"phase",from:w}}
   if(r<R||ri===0)return{w:floorW(ex,Math.max(0,roundTo(w-inc,inc))),kind:"down",from:w};
@@ -719,7 +719,7 @@ function styleHist(exId){const out=[];for(const s of sessions){const sets=(s.set
 function suggestStyle(ex){
   const inc=ex.inc||2.5,{min,max}=parseReps(ex.reps),tag=ex.st+":"+ex.reps,h=styleHist(ex.id);
   const fin=(w,kind,from)=>{if(ex.lt){w=w*.85;kind="light"}return{w:floorW(ex,Math.max(0,roundTo(w,inc))),kind,from}};
-  if(!h.length)return fin(num(ex.start),"start");
+  if(!h.length)return noStart(ex)?{w:"",kind:"first"}:fin(num(ex.start),"start");
   const L=h[0],top=Math.max(...L.map(x=>+x.w));
   if(L[0].stg!==tag){ /* new style or new phase: converted from the best recent set, same reps in reserve */
     let best=0;L.forEach(x=>{const left=x.rir==null?2:Math.min(x.rir,3);best=Math.max(best,(+x.w)*(1+((+x.r||0)+left)/30))});
@@ -743,7 +743,7 @@ function suggest(ex){
   if(ex.bw){const l=lastBw(ex.id);return{w:0,kind:"bw",r:l?Math.max(...l.sets.map(x=>+x.r||0)):0,last:l?l.sets.map(x=>+x.r||0):null}}
   if(ex.isTop)return suggestTop(ex);
   const last=lastFor(ex.id);const {min,max}=parseReps(ex.reps);const inc=ex.inc||2.5,dir=ex.assist?-1:1;
-  if(!last)return{w:ex.start,kind:"start"};
+  if(!last)return noStart(ex)?{w:"",kind:"first"}:{w:ex.start,kind:"start"};
   const pool=F.rir?last.sets.filter(x=>(+x.r||0)>=min):last.sets;
   if(!pool.length){const lw=Math.min(...last.sets.map(x=>+x.w||0));
     return ex.assist?{w:roundTo(lw+inc,inc),kind:"down",from:lw}:{w:floorW(ex,Math.max(0,Math.min(num(ex.start)||Infinity,roundTo(lw-inc,inc)))),kind:"down",from:lw}}
@@ -752,6 +752,7 @@ function suggest(ex){
 }
 function sugText(ex,s){
   const per=ex.perHand?" per hand":"";
+  if(s.kind==="first")return `First time: pick a weight${per} you can do for <b>${esc(String(ex.isTop?parseReps(ex.reps).min:ex.reps))}</b> reps with about 2 reps left in the tank. Type it in, the app takes it from there.`;
   if(s.kind==="bw")return s.last?`Bodyweight · last time <b>${s.last.join(", ")}</b> reps. Try to beat it by one.`:`Bodyweight · aim for <b>${esc(ex.reps)}</b> reps per set.`;
   if(ex.isTop){const R=parseReps(ex.reps).min,b=ex.bo;
     const lead=s.kind==="start"?`Top set: start around <b>~${fmtKg(s.w)} kg × ${R}</b>.`:s.kind==="up"?`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · up from ${fmtKg(s.from)} kg.`:s.kind==="down"?`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · a bit lighter than last time (${fmtKg(s.from)} kg).`:s.kind==="phase"?`New phase! Top set: around <b>~${fmtKg(s.w)} kg × ${R}</b>.`:`Top set: <b>${fmtKg(s.w)} kg × ${R}</b> · same as last time.`;
@@ -1407,7 +1408,7 @@ function coachSessions(m){
 function programHTML(p){
   if(!p||!p.workouts)return `<p class="muted">Leeg.</p>`;
   const o=Array.isArray(p.order)?p.order:Object.keys(p.workouts);
-  return o.filter(k=>p.workouts[k]).map(k=>{const w=p.workouts[k];return `<div><h3>${esc(w.name)}</h3><div class="scroll"><table><tr><th>Oefening</th><th>Sets</th><th>Start</th><th>+</th></tr>${w.exercises.map(e=>`<tr><td>${esc(e.name)}${e.superset?` <span class="pill lilac">SS</span>`:""}</td><td>${esc(srLabel(e))}</td><td>${e.bw?"lichaamsgewicht":"~"+fmtKg(e.start)+(e.perHand?"/hand":e.assist?" hulp":"")}</td><td>${fmtKg(e.inc)}</td></tr>`).join("")}</table></div></div>`}).join("");
+  return o.filter(k=>p.workouts[k]).map(k=>{const w=p.workouts[k];return `<div><h3>${esc(w.name)}</h3><div class="scroll"><table><tr><th>Oefening</th><th>Sets</th><th>Start</th><th>+</th></tr>${w.exercises.map(e=>`<tr><td>${esc(e.name)}${e.superset?` <span class="pill lilac">SS</span>`:""}</td><td>${esc(srLabel(e))}</td><td>${e.bw?"lichaamsgewicht":(noStart(e)?"zelf kiezen":"~"+fmtKg(e.start))+(e.perHand?"/hand":e.assist?" hulp":"")}</td><td>${fmtKg(e.inc)}</td></tr>`).join("")}</table></div></div>`}).join("");
 }
 function coachProgram(m){
   const pending=draft&&draft.status==="pending";
@@ -1455,6 +1456,8 @@ function setRir(exId,i,v){const rows=active&&active.sets[exId];const r=rows&&row
   if(r.rir!=null)rows.forEach((q,j)=>{if(j>i&&!q.done&&num(q.w)!==nw){q.w=fmtKg(nw);changed=true}});
   if(changed)toast(ex.assist?`Next set: ${fmtKg(nw)} kg of help`:d>0?`Nice! Next set: ${fmtKg(nw)} kg ⬆️`:d<0?`Next set: ${fmtKg(nw)} kg, that's fine 💛`:`Next set stays at ${fmtKg(nw)} kg`);
   persist(true);render()}
+function noStart(ex){return ex.start==null||ex.start===""}
+function fmtW(w){return w===""||w==null||isNaN(+w)?"":fmtKg(+w)}
 function floorW(ex,w){return Math.max(num(ex&&ex.min)||0,w)}
 function startWorkout(key,short){
   const w=workouts()[key];if(!w)return;summary=null;swapOpen=null;
@@ -1475,6 +1478,7 @@ function checkSet(exId,i){
   r.done=!r.done;r.pr=false;r.at=r.done?Date.now():null;
   if(r.done){
     const ex=(aw().exercises||[]).find(q=>q.id===exId);if(ex)followTop(ex);
+    if(num(r.w)>0)active.sets[exId].forEach((q,j)=>{if(j>i&&!q.done&&q.w==="")q.w=r.w});
     const after=activePRs();const fresh=after.find(p=>p.key===exKey(ex)&&!before.includes(p.key+":"+p.w+":"+p.r)&&p.w===(ex.bw?0:num(r.w))&&p.r===(parseInt(r.r)||0));
     if(fresh){r.pr=true;confetti()}
     if(F.restTimer)startRest(ex&&ex.rest||90);
