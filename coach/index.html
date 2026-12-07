@@ -49,6 +49,10 @@ table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:ta
 td,th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.opt:first-of-type{border-top:0}
+.tap{cursor:pointer;border-radius:12px}.tap:hover b{color:var(--accent)}.tap:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.chip{display:inline-block;padding:3px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.chip.off{opacity:.45;text-decoration:line-through}
+.sets{display:flex;flex-wrap:wrap;gap:6px}
+.pts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.pts li{display:flex;gap:10px}.pts li>span:first-child{flex:none}
 .opt input{margin:3px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}.opt span{display:flex;flex-direction:column}
 </style>
 </head>
@@ -94,7 +98,7 @@ const STYLES = [
 const ROLES = [["", "Geen hoofdlift", "Not a main lift"], ["squat", "Squat", "Squat"], ["deadlift", "Deadlift", "Deadlift"], ["push", "Bench / push", "Bench / push"]];
 const WAVE = [{ r: 8, s: 4 }, { r: 5, s: 5 }, { r: 3, s: 5 }, { r: 2, s: 5 }, { r: 1, s: 5 }];
 let sty = {};
-let athletes = [], data = {}, sel = null, tab = "overzicht", err = null, newAth = { naam: "", busy: false, res: null }, drafts = {};
+let athletes = [], data = {}, sel = null, tab = "overzicht", err = null, newAth = { naam: "", busy: false, res: null }, drafts = {}, sess = null, shown = 10, listY = 0;
 
 function post(b) {
   return fetch(API, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ k: KEY }, b)) })
@@ -173,6 +177,7 @@ function renderAthlete(m) {
   const s = stats(d);
   const tabs = [["overzicht", tr("Overzicht", "Overview")], ["pijn", `${tr("Pijn", "Pain")}${s.painNew.length ? " · " + s.painNew.length : ""}`], ["feedback", `Feedback${s.fbOpen.length ? " · " + s.fbOpen.length : ""}`], ["programma", tr("Programma", "Programme")], ["schakelaars", tr("Schakelaars", "Switches")], ["link", "Link"]];
   let html = `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? "on" : ""}" data-act="tab:${k}">${l}</button>`).join("")}</div>`;
+  if (sess) { const x = d.sessions.find(q => q.id === sess); if (x) { m.innerHTML = sessDetail(a, d, x); return; } sess = null; }
   if (tab === "overzicht") html += overview(a, d, s);
   if (tab === "pijn") html += `<section class="card"><h3>${tr("Pijnmeldingen", "Pain reports")}</h3>${d.pain.length ? d.pain.map(p => `<div class="item"><div class="row between"><b>${esc(p.where)} · ${esc(p.score)}/10</b><span class="muted small">${fmtD(p.at)}</span></div><span class="small">${tr("Bij", "During")} ${esc(p.name || p.ex)}${p.workout ? " (" + tr("training", "workout") + " " + esc(p.workout) + ")" : ""}</span>${p.note ? `<span class="muted small">“${esc(p.note)}”</span>` : ""}</div>`).join("") : `<p class="muted small" style="margin:0">${tr("Nog geen meldingen.", "No reports yet.")}</p>`}</section>`;
   if (tab === "feedback") html += `<section class="card"><h3>Feedback</h3>${d.feedback.length ? d.feedback.map(f => {
@@ -195,16 +200,155 @@ function overview(a, d, s) {
   d.sessions.slice().reverse().forEach(x => (x.sets || []).forEach(q => { if (!q.done) return; const k = q.lift || q.ex; const e = e1rm(+q.w, +q.r); if (!e) return; const day = new Date(x.finishedAt).toDateString(); const L = lifts[k] || (lifts[k] = { name: q.name, pts: {} }); L.pts[day] = Math.max(L.pts[day] || 0, e); L.t = L.t || {}; L.t[day] = x.finishedAt; }));
   const main = ["squat", "bench", "deadlift", "ohp", "row"].filter(k => lifts[k]);
   const charts = main.map(k => chart(lifts[k], k)).join("");
-  const recent = s.real.slice(0, 10);
-  return `<section class="card"><h3>${tr("Laatste trainingen", "Latest workouts")}</h3>${recent.length ? recent.map(x => `<div class="item"><div class="row between"><b>${esc(x.workoutName || x.workout)}</b><span class="muted small">${fmtD(x.finishedAt)}${x.durationMin ? " · " + x.durationMin + " min" : ""}</span></div>
-      <span class="small">${summary(x)}</span>${x.feel ? `<span class="pill ${x.feel === "Tough" ? "warn" : x.feel === "Easy" ? "good" : ""}" style="align-self:flex-start">${esc(x.feel)}</span>` : ""}${x.note ? `<span class="muted small">“${esc(x.note)}”</span>` : ""}${(x.prs || []).length ? `<span class="small">🏅 ${x.prs.map(p => esc(p.name) + " " + fmtKg(p.w) + "×" + p.r).join(", ")}</span>` : ""}</div>`).join("") : `<p class="muted small" style="margin:0">${tr("Nog geen training in de app.", "No workout in the app yet.")}</p>`}
+  const recent = s.real.slice(0, shown);
+  return `<section class="card"><h3>${tr("Laatste trainingen", "Latest workouts")}</h3>${recent.length ? recent.map(x => { const A = analyse(d, x); return `<div class="item tap" data-act="sess:${esc(x.id)}" role="button" tabindex="0"><div class="row between" style="flex-wrap:nowrap"><b>${esc(x.workoutName || x.workout)}</b><span class="muted small" style="white-space:nowrap">${fmtD(x.finishedAt)}${A.mins ? " · " + A.mins + " min" : ""} ›</span></div>
+      <span class="small">${A.line}</span><div class="row">${x.feel ? `<span class="pill ${x.feel === "Tough" ? "warn" : x.feel === "Easy" ? "good" : ""}">${esc(x.feel)}</span>` : ""}${(x.prs || []).length ? `<span class="pill lilac">🏅 ${x.prs.length}</span>` : ""}${x.note ? `<span class="pill">💬 ${tr("notitie", "note")}</span>` : ""}${x.reaction ? `<span class="pill">${esc(x.reaction.emoji || "✓")} ${tr("gereageerd", "reacted")}</span>` : ""}</div></div>`; }).join("") : `<p class="muted small" style="margin:0">${tr("Nog geen training in de app.", "No workout in the app yet.")}</p>`}
+      ${s.real.length > shown ? `<button class="btn small quiet" style="align-self:flex-start" data-act="more">${tr("Meer tonen", "Show more")}</button>` : ""}
       <a class="btn small quiet" style="text-decoration:none;align-self:flex-start" href="${APP}?k=${encodeURIComponent(KEY)}&ath=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">${tr("Reageren en beloningen in de app", "React and rewards in the app")} →</a></section>
     ${charts ? `<section class="card"><h3>${tr("Progressie (geschatte max)", "Progress (estimated max)")}</h3>${charts}</section>` : ""}`;
 }
-function summary(x) {
-  const by = {}; (x.sets || []).filter(q => q.done).forEach(q => { const b = by[q.ex] || (by[q.ex] = { name: q.name, w: 0, r: 0, n: 0 }); b.n++; if (+q.w > b.w || (+q.w === b.w && +q.r > b.r)) { b.w = +q.w; b.r = +q.r; } });
-  const notDone = (x.sets || []).filter(q => !q.done).length;
-  return Object.values(by).map(b => `${esc(b.name)} ${fmtKg(b.w)}×${b.r}${b.n > 1 ? " (" + b.n + " sets)" : ""}`).join(" · ") + (notDone ? ` · <span class="muted">${notDone} ${tr("niet gedaan", "not done")}</span>` : "");
+// ---------- interpretatie per training ----------
+// Alles wordt berekend uit de sessie zelf en de vorige keer dat dezelfde oefening gedaan werd. Niets wordt bewaard.
+function progEx(p, s, id) { // oefening uit het programma (ook alts), eerst in de eigen training
+  if (!p || !p.workouts) return null;
+  for (const w of [p.workouts[s.workout]].concat(Object.values(p.workouts)).filter(Boolean)) for (const e of w.exercises || []) { if (e.id === id) return e; for (const x of e.alts || []) if (x.id === id) return x; }
+  return null;
+}
+function targetReps(q, e, s) {
+  if (q.top && q.tr) return +q.tr;
+  if (q.stg) { const r = parseInt(String(q.stg).split(":")[1]); if (r) return r; }
+  if (!e) return 0;
+  if (e.top && e.top.length && s.phase) { const t = e.top[Math.min(s.phase, e.top.length) - 1]; if (t) return q.set === 1 ? +t.r : +t.br; }
+  const m = String(e.reps || "").match(/\d+/); return m ? +m[0] : 0;
+}
+const rirOf = q => q.rir == null ? null : Math.min(+q.rir, 3);
+const estOf = q => (+q.w) * (1 + ((+q.r || 0) + (rirOf(q) ?? 2)) / 30); // zelfde schatting als de app (onbekend = 2 over)
+function bestOf(qs, kind) {
+  if (kind === "bw") return qs.reduce((b, q) => !b || +q.r > +b.r ? q : b, null);
+  if (kind === "assist") return qs.reduce((b, q) => !b || +q.w < +b.w || (+q.w === +b.w && +q.r > +b.r) ? q : b, null);
+  return qs.reduce((b, q) => !b || estOf(q) > estOf(b) ? q : b, null);
+}
+const fmtSet = (q, kind) => kind === "bw" ? `${+q.r || 0} reps` : kind === "assist" ? `${fmtKg(+q.w)} kg ${tr("hulp", "help")} × ${+q.r || 0}` : `${fmtKg(+q.w)}×${+q.r || 0}`;
+function cmpEx(x, pv) {
+  const a = x.best, b = pv.best;
+  if (x.kind === "bw") return Math.sign(+a.r - +b.r);
+  if (x.kind === "assist") return +a.w < +b.w ? (+a.r >= +b.r - 1 ? 1 : 0) : +a.w > +b.w ? -1 : Math.sign(+a.r - +b.r);
+  const pct = (estOf(a) / estOf(b) - 1) * 100, band = Math.abs(+a.r - +b.r) >= 3 ? 5 : 2.5;
+  return pct > band ? 1 : pct < -band ? -1 : 0;
+}
+const avgStr = v => fmtKg(Math.round(v * 10) / 10);
+function names(list) { const n = list.map(x => x.name); return n.length <= 2 ? n.join(tr(" en ", " and ")) : n.slice(0, 2).join(", ") + " +" + (n.length - 2); }
+function analyse(d, s) {
+  if (s._an && s._an.lang === lang) return s._an;
+  const p = d.program, sameBlock = !!(p && s.block && p.block === s.block);
+  const older = d.sessions.slice(d.sessions.indexOf(s) + 1);
+  const exs = [], map = {};
+  (s.sets || []).forEach(q => { let x = map[q.ex]; if (!x) { x = map[q.ex] = { id: q.ex, name: q.name, lift: q.lift, kind: q.bw ? "bw" : q.assist ? "assist" : "w", sets: [], swapFor: q.swapFor || null }; exs.push(x); } x.sets.push(q); });
+  exs.forEach(x => {
+    const e = sameBlock ? progEx(p, s, x.id) : null;
+    x.e = e; x.done = x.sets.filter(q => q.done); x.skipped = x.sets.length - x.done.length;
+    x.missed = x.done.filter(q => { const t = targetReps(q, e, s); return t && (+q.r || 0) < t; }).length;
+    x.rirs = x.done.filter(q => q.rir != null).map(q => +q.rir);
+    x.zeros = x.rirs.filter(v => v === 0).length;
+    x.hard = (x.done.find(q => q.hard && q.hard !== "All fine") || {}).hard || null;
+    x.isTop = x.sets.some(q => q.top);
+    x.dropped = !x.isTop && x.kind === "w" && x.done.some((q, i) => i && +q.w < +x.done[i - 1].w);
+    x.prs = (s.prs || []).filter(r => x.done.some(q => (q.ex === r.key || q.lift === r.key) && +q.w === +r.w && +q.r === +r.r));
+    if (!x.done.length) { x.verdict = "skip"; return; }
+    x.best = bestOf(x.done, x.kind);
+    const nm = String(x.name).toLowerCase();
+    const match = q => q.done && (q.ex === x.id || (x.lift && q.lift === x.lift) || String(q.name).toLowerCase() === nm) && (x.kind !== "w" || +q.w > 0);
+    for (const o of older) { const qs = (o.sets || []).filter(match); if (qs.length) { x.prev = { s: o, sets: qs, best: bestOf(qs, x.kind) }; break; } }
+    if (!x.prev) { x.verdict = "new"; return; }
+    x.verdict = cmpEx(x, x.prev);
+    if (x.verdict === -1 && (x.prev.s.block || "") !== (s.block || "")) x.verdict = "block"; // ander blok: niet te vergelijken
+    if (x.verdict === -1 && (s.light || s.short)) x.verdict = 0;
+    if (x.hard) { x.hardN = 1; older.slice(0, 6).forEach(o => (o.sets || []).forEach(q => { if (q.ex === x.id && q.hard === x.hard) x.hardN++; })); }
+  });
+  const done = exs.filter(x => x.done.length);
+  const up = done.filter(x => x.verdict === 1), down = done.filter(x => x.verdict === -1), same = done.filter(x => x.verdict === 0);
+  const fresh = done.filter(x => x.verdict === "new"), blk = done.filter(x => x.verdict === "block"), skipped = exs.filter(x => x.verdict === "skip");
+  const rirs = [].concat(...done.map(x => x.rirs)), avg = rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null;
+  const zeros = rirs.filter(v => v === 0).length, missed = done.reduce((n, x) => n + x.missed, 0);
+  let score = s.feel === "Tough" ? 2 : s.feel === "Easy" ? -2 : 0;
+  if (rirs.length >= 3) score += avg >= 2.5 ? -2 : avg >= 2 ? -1 : avg <= 0.5 ? 2 : avg <= 1 ? 1 : 0;
+  if (zeros >= 2) score++; if (missed >= 2) score++;
+  const diff = score <= -2 ? "easy" : score >= 2 ? "hard" : "ok";
+  const allSets = (s.sets || []).length, doneSets = (s.sets || []).filter(q => q.done).length;
+  const plan = sameBlock && p.workouts[s.workout] ? +(s.short ? p.workouts[s.workout].shortMinutes : p.workouts[s.workout].minutes) || 0 : 0;
+  const mins = +s.durationMin || (s.lastSetSec != null ? Math.round(s.lastSetSec / 60) : 0);
+  const prevSame = older.find(o => o.workout === s.workout && !o.imported && (o.block || "") === (s.block || ""));
+  // één zin voor het overzicht
+  const parts = [];
+  if (up.length) parts.push(tr("vooruit op ", "progress on ") + names(up) + (down.length ? tr(", minder op ", ", less on ") + names(down) : ""));
+  else if (down.length) parts.push(tr("minder op ", "less on ") + names(down) + (same.length ? tr(", de rest gelijk", ", the rest the same") : ""));
+  else if (same.length) parts.push(tr("stabiel t.o.v. vorige keer", "steady compared to last time"));
+  else if (blk.length) parts.push(tr("nieuw blok, nog niet te vergelijken", "new block, not comparable yet"));
+  else if (done.length) parts.push(tr("eerste keer met deze oefeningen", "first time with these exercises"));
+  const effort = diff === "easy" ? tr("licht", "easy") : diff === "hard" ? tr("zwaar", "hard") : tr("goede intensiteit", "good intensity");
+  parts.push(effort + (avg != null ? ` (${tr("gem.", "avg")} ${avgStr(avg)} ${tr("reps over", "reps left")}${zeros ? `, ${zeros}× 0 ${tr("over", "left")}` : ""})` : s.feel ? ` (${tr("voelde", "felt")} ${esc(s.feel)})` : ""));
+  if (skipped.length) parts.push(names(skipped) + tr(" niet gedaan", " skipped"));
+  const ln = parts.join("; "); const line = ln.charAt(0).toUpperCase() + ln.slice(1) + ".";
+  s._an = { lang, exs, done, up, down, same, fresh, blk, skipped, avg, zeros, missed, diff, allSets, doneSets, plan, mins, prevSame, line, sameBlock };
+  return s._an;
+}
+const VERD = { 1: ["good", "↑ vooruit", "↑ progress"], "-1": ["warn", "↓ minder", "↓ less"], 0: ["", "= gelijk", "= same"], new: ["lilac", "nieuw", "new"], block: ["lilac", "nieuw blok", "new block"], skip: ["warn", "niet gedaan", "skipped"] };
+const HARD = { Bottom: ["onderaan", "at the bottom"], Middle: ["halverwege", "midway"], Top: ["bovenaan", "at the top"], "Off the floor": ["van de grond", "off the floor"], "At the knee": ["aan de knie", "at the knee"], Lockout: ["bij de lockout", "at lockout"], Start: ["bij de start", "at the start"], End: ["op het einde", "at the end"] };
+function coachPoints(a, d, s, A) {
+  const n = esc(a.naam), pts = [];
+  const pain = d.pain.filter(q => q.at >= (s.startedAt || s.finishedAt - 3 * 36e5) - 6e5 && q.at <= s.finishedAt + 36e5);
+  pain.forEach(q => pts.push(["🩹", tr(`Pijn gemeld: ${esc(q.where)} ${esc(q.score)}/10 bij ${esc(q.name || q.ex)}${q.note ? ` (“${esc(q.note)}”)` : ""}. Vraag hoe het de dag erna voelt.`, `Pain reported: ${esc(q.where)} ${esc(q.score)}/10 during ${esc(q.name || q.ex)}${q.note ? ` (“${esc(q.note)}”)` : ""}. Ask how it feels the next day.`)]));
+  if (s.note) pts.push(["💬", tr(`${n} schreef een notitie: reageer daar zeker op.`, `${n} wrote a note: be sure to reply to it.`)]);
+  const prs = A.done.filter(x => x.prs.length);
+  if (prs.length) pts.push(["🏅", tr(`Record${prs.length > 1 ? "s" : ""} op ${names(prs)}: benoem het, dat motiveert.`, `Record${prs.length > 1 ? "s" : ""} on ${names(prs)}: mention it, it motivates.`)]);
+  A.up.forEach(x => { if (x.prs.length) return; pts.push(["📈", tr(`${esc(x.name)}: ${fmtSet(x.best, x.kind)} tegenover ${fmtSet(x.prev.best, x.kind)} vorige keer. Mooie vooruitgang.`, `${esc(x.name)}: ${fmtSet(x.best, x.kind)} versus ${fmtSet(x.prev.best, x.kind)} last time. Nice progress.`)]); });
+  A.down.forEach(x => pts.push(["📉", tr(`${esc(x.name)}: ${fmtSet(x.best, x.kind)} tegenover ${fmtSet(x.prev.best, x.kind)} vorige keer. Eén mindere dag is normaal; vraag naar slaap, eten of drukte. Komt het terug, dan het gewicht even laten zakken.`, `${esc(x.name)}: ${fmtSet(x.best, x.kind)} versus ${fmtSet(x.prev.best, x.kind)} last time. One weaker day is normal; ask about sleep, food or stress. If it repeats, lower the weight for a while.`)]));
+  A.skipped.forEach(x => { const alts = (x.e && x.e.alts || []).map(q => q.name); pts.push(["⏭️", tr(`${esc(x.name)} niet gedaan. Vraag waarom (te moeilijk, toestel bezet, geen tijd?)${alts.length ? `; een alternatief kan via Swap: ${esc(alts.slice(0, 3).join(", "))}` : ""}.`, `${esc(x.name)} skipped. Ask why (too hard, machine taken, no time?)${alts.length ? `; an alternative is available via Swap: ${esc(alts.slice(0, 3).join(", "))}` : ""}.`)]); });
+  A.done.filter(x => x.skipped).forEach(x => pts.push(["✂️", tr(`${esc(x.name)}: ${x.done.length} van ${x.sets.length} sets gedaan.`, `${esc(x.name)}: ${x.done.length} of ${x.sets.length} sets done.`)]));
+  const tough = A.done.filter(x => x.zeros || x.missed);
+  const tDet = x => [x.zeros ? tr(`${x.zeros}× 0 over`, `${x.zeros}× 0 left`) : "", x.missed ? tr(`${x.missed}× reps gemist`, `${x.missed}× missed reps`) : "", x.dropped ? tr("gewicht zakte", "weight dropped") : ""].filter(Boolean).join(", ");
+  if (tough.length) pts.push(["🔥", tr(`Tot het uiterste bij ${tough.map(x => `${esc(x.name)} (${tDet(x)})`).join(", ")}. Vraag of de techniek goed bleef; de app verlaagt het gewicht vanzelf als het nodig is.`, `Pushed to the limit on ${tough.map(x => `${esc(x.name)} (${tDet(x)})`).join(", ")}. Ask whether technique held up; the app lowers the weight itself if needed.`)]);
+  const easy = A.done.filter(x => x.rirs.length >= 2 && x.rirs.every(v => v >= 3) && !x.missed);
+  if (easy.length) pts.push(["💪", tr(`Overal 3+ reps over bij ${names(easy)}. Dat mag zwaarder: de app verhoogt vanzelf, maar moedig ${n} aan om dichter bij 1–2 over te gaan.`, `3+ reps left on every set of ${names(easy)}. That can go heavier: the app raises it, but encourage ${n} to go closer to 1–2 left.`)]);
+  A.done.filter(x => x.hard).forEach(x => { const h = HARD[x.hard] || [x.hard, x.hard]; pts.push(["🎯", tr(`${esc(x.name)}: zwaarst ${esc(h[0])}${x.hardN > 1 ? ` (al ${x.hardN}× de laatste trainingen)` : ""}. ${x.hardN > 1 ? "Komt terug: geef daar een cue of een gerichte oefening voor." : "Hou in het oog of het terugkomt."}`, `${esc(x.name)}: hardest ${esc(h[1])}${x.hardN > 1 ? ` (${x.hardN}× in recent workouts)` : ""}. ${x.hardN > 1 ? "It keeps coming back: give a cue or a targeted exercise." : "Watch whether it comes back."}`)]); });
+  A.done.filter(x => x.swapFor).forEach(x => pts.push(["🔁", tr(`Gewisseld: ${esc(x.name)} in plaats van ${esc((progEx(d.program, s, x.swapFor) || {}).name || x.swapFor)}.`, `Swapped: ${esc(x.name)} instead of ${esc((progEx(d.program, s, x.swapFor) || {}).name || x.swapFor)}.`)]));
+  if (A.plan && A.mins > A.plan * 1.25) pts.push(["⏱️", tr(`Duurde ${A.mins} min, gepland ${A.plan}. Lange rusten of druk in de gym? Eventueel een oefening schrappen of de korte versie aanraden.`, `Took ${A.mins} min, planned ${A.plan}. Long rests or a busy gym? Consider dropping an exercise or suggesting the short version.`)]);
+  if (!pts.some(q => ["📉", "⏭️", "✂️", "🔥", "🩹", "⏱️"].includes(q[0]))) pts.push(["✅", tr("Niets dat bijsturing vraagt: een compliment volstaat.", "Nothing that needs adjusting: a compliment is enough.")]);
+  return pts;
+}
+function interpText(a, d, s, A) {
+  const n = esc(a.naam), out = [];
+  const cnt = [A.up.length ? `${A.up.length} ${tr("vooruit", "improved")}` : "", A.same.length ? `${A.same.length} ${tr("gelijk", "the same")}` : "", A.down.length ? `${A.down.length} ${tr("minder", "less")}` : "", A.fresh.length ? `${A.fresh.length} ${tr("voor het eerst", "for the first time")}` : "", A.blk.length ? `${A.blk.length} ${tr("niet vergelijkbaar door het nieuwe blok", "not comparable because of the new block")}` : ""].filter(Boolean);
+  if (A.done.length) out.push(tr(`Van de ${A.done.length} gedane oefeningen ten opzichte van de vorige keer: ${cnt.join(", ")}.`, `Of the ${A.done.length} exercises done, compared to last time: ${cnt.join(", ")}.`));
+  const fl = s.feel ? tr(` en ${n} vond het “${esc(s.feel)}”`, ` and ${n} rated it “${esc(s.feel)}”`) : "";
+  const dl = A.diff === "easy" ? tr("Dat is eerder licht: er zat nog heel wat in.", "That's on the light side: there was plenty left.") : A.diff === "hard" ? tr("Dat was een zware training, dicht bij de limiet.", "That was a hard workout, close to the limit.") : tr("Dat is de juiste intensiteit om te groeien.", "That's the right intensity to grow.");
+  if (A.avg != null) out.push(tr(`Gemiddeld ${avgStr(A.avg)} reps over in de tank${A.zeros ? `, ${A.zeros} set${A.zeros > 1 ? "s" : ""} tot falen` : ""}${fl}. ${dl}`, `On average ${avgStr(A.avg)} reps left in the tank${A.zeros ? `, ${A.zeros} set${A.zeros > 1 ? "s" : ""} to failure` : ""}${fl}. ${dl}`));
+  else if (s.feel) out.push(tr(`${n} vond het “${esc(s.feel)}”. ${dl}`, `${n} rated it “${esc(s.feel)}”. ${dl}`));
+  const pv = A.prevSame, vd = pv && pv.volume && s.volume ? Math.round((s.volume / pv.volume - 1) * 100) : null;
+  out.push(tr(`${A.doneSets} van ${A.allSets} sets gedaan in ${A.mins} min${A.plan ? ` (gepland ${A.plan})` : ""}${s.volume ? `, volume ${s.volume} kg` : ""}${vd != null ? ` (${vd >= 0 ? "+" : ""}${vd}% t.o.v. de vorige ${esc(s.workout)}-training)` : ""}.`, `${A.doneSets} of ${A.allSets} sets done in ${A.mins} min${A.plan ? ` (planned ${A.plan})` : ""}${s.volume ? `, volume ${s.volume} kg` : ""}${vd != null ? ` (${vd >= 0 ? "+" : ""}${vd}% vs the previous ${esc(s.workout)} workout)` : ""}.`));
+  return out.join(" ");
+}
+function sessDetail(a, d, s) {
+  const A = analyse(d, s), dt = new Date(s.finishedAt);
+  const when = dt.toLocaleDateString(lang === "en" ? "en-GB" : "nl-BE", { weekday: "long", day: "numeric", month: "long" }) + " · " + dt.toLocaleTimeString(lang === "en" ? "en-GB" : "nl-BE", { hour: "2-digit", minute: "2-digit" });
+  const pill = (c, t) => `<span class="pill ${c}">${t}</span>`;
+  const dPill = A.diff === "easy" ? pill("good", tr("licht", "easy")) : A.diff === "hard" ? pill("warn", tr("zwaar", "hard")) : pill("", tr("goede intensiteit", "good intensity"));
+  const exHTML = A.exs.map(x => {
+    const v = VERD[x.verdict] || VERD[0];
+    const chips = x.sets.map(q => { const isPr = q.done && x.prs.some(r => +r.w === +q.w && +r.r === +q.r); return `<span class="chip ${q.done ? "" : "off"}">${q.top ? "★ " : ""}${fmtSet(q, x.kind)}${q.done && q.rir != null ? ` <span class="muted">· ${+q.rir >= 3 ? "3+" : +q.rir} ${tr("over", "left")}</span>` : ""}${isPr ? " 🏅" : ""}</span>`; }).join("");
+    const prev = x.prev ? `${tr("Vorige keer", "Last time")} (${fmtD(x.prev.s.finishedAt)}): ${x.prev.sets.map(q => fmtSet(q, x.kind) + (q.rir != null ? ` (${+q.rir >= 3 ? "3+" : +q.rir})` : "")).join(", ")}` : x.done.length ? tr("Eerste keer deze oefening.", "First time doing this exercise.") : "";
+    return `<div class="item"><div class="row between" style="flex-wrap:nowrap"><b>${esc(x.name)}</b>${pill(v[0], tr(v[1], v[2]))}</div><div class="sets">${chips}</div>${x.hard ? `<span class="small">🎯 ${tr("Zwaarste deel", "Hardest part")}: ${esc(tr((HARD[x.hard] || [x.hard])[0], (HARD[x.hard] || [, x.hard])[1]))}</span>` : ""}${prev ? `<span class="muted small">${prev}</span>` : ""}</div>`;
+  }).join("");
+  const pts = coachPoints(a, d, s, A);
+  return `<div class="row"><button class="btn small quiet" data-act="sessback">← ${tr("Alle trainingen", "All workouts")}</button></div>
+  <section class="card"><div><div class="eyebrow">${esc(when)}</div><h2>${esc(s.workoutName || s.workout)}</h2></div>
+    <div class="row">${s.feel ? pill(s.feel === "Tough" ? "warn" : s.feel === "Easy" ? "good" : "", esc(s.feel)) : ""}${dPill}${s.short ? pill("", "⚡ " + tr("kort", "short")) : ""}${s.phase ? pill("lilac", tr("fase ", "phase ") + s.phase) : ""}${s.light ? pill("lilac", tr("lichte week", "light week")) : ""}</div>
+    <p style="margin:0">${interpText(a, d, s, A)}</p>
+    ${s.note ? `<p class="small" style="margin:0">“${esc(s.note)}”</p>` : ""}
+    ${s.reaction ? `<span class="muted small">${tr("Jouw reactie", "Your reaction")}: ${esc(s.reaction.emoji || "")} ${esc(s.reaction.text || "")}</span>` : ""}</section>
+  <section class="card"><h3>${tr("Waar je feedback over kan geven", "What to give feedback on")}</h3><ul class="pts">${pts.map(([i, t]) => `<li><span>${i}</span><span>${t}</span></li>`).join("")}</ul></section>
+  <section class="card"><h3>${tr("Per oefening", "Per exercise")}</h3>${exHTML}</section>
+  <a class="btn small quiet" style="text-decoration:none;align-self:flex-start" href="${APP}?k=${encodeURIComponent(KEY)}&ath=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">${tr("Reageren in de app", "React in the app")} →</a>`;
 }
 function chart(L) {
   const days = Object.keys(L.pts).map(k => ({ t: L.t[k], v: L.pts[k] })).sort((a, b) => a.t - b.t).filter(p => p.t > Date.now() - 400 * 864e5);
@@ -299,11 +443,14 @@ async function saveProfile(id, patch) {
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const i = b.dataset.act.indexOf(":"); const a = i < 0 ? b.dataset.act : b.dataset.act.slice(0, i); const x = i < 0 ? "" : b.dataset.act.slice(i + 1);
-  if (a === "open") { sel = x; tab = "overzicht"; render(); scrollTo(0, 0); }
-  else if (a === "back") { sel = null; render(); }
+  if (a === "open") { sel = x; tab = "overzicht"; sess = null; shown = 10; render(); scrollTo(0, 0); }
+  else if (a === "sess") { listY = scrollY; sess = x; render(); scrollTo(0, 0); }
+  else if (a === "sessback") { sess = null; render(); scrollTo(0, listY); }
+  else if (a === "more") { shown += 10; render(); }
+  else if (a === "back") { sel = null; sess = null; render(); }
   else if (a === "reload") { await loadAll(); toast(tr("Vernieuwd", "Refreshed")); }
   else if (a === "lang") { lang = lang === "en" ? "nl" : "en"; try { localStorage.setItem("training-coach:lang", lang); } catch (er) {} document.documentElement.lang = lang; render(); }
-  else if (a === "tab") { tab = x; render(); }
+  else if (a === "tab") { tab = x; sess = null; render(); }
   else if (a === "stypreview") { styDraft(sel).preview = true; render(); }
   else if (a === "stycancel") { delete sty[sel]; render(); }
   else if (a === "styapply") { await applyStyle(); }
@@ -346,7 +493,7 @@ document.addEventListener("change", async e => {
     try { await saveProfile(sel, { features: f }); toast(tr("Bewaard", "Saved")); } catch (er) { t.checked = !t.checked; toast(tr("Niet gelukt", "Failed")); }
   }
 });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "newname") { e.preventDefault(); $('[data-act="create"]').click(); } });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".tap[data-act]")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Enter" && e.target.id === "newname") { e.preventDefault(); $('[data-act="create"]').click(); } });
 render(); if (KEY) loadAll();
 </script>
 </body>
