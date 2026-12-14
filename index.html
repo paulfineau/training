@@ -70,7 +70,7 @@ main{display:flex;flex-direction:column;gap:14px;padding-top:4px}
 .sets{display:grid;grid-template-columns:28px 1fr 1fr 48px;gap:8px;align-items:center}
 .sets .h{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
 .histrow{border-bottom:1px solid var(--line);padding-bottom:8px;display:flex;flex-direction:column;gap:8px}.histd{display:flex;flex-direction:column;gap:6px;padding:2px 0 2px 2px}.histex{display:flex;flex-direction:column;gap:1px}
-.sets .rir{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 4px 36px}.sets .rir .chip{padding:4px 10px}.warm{display:flex;flex-direction:column;gap:6px}
+.sets .rir{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 4px 36px}.sets .rir .chip{padding:4px 10px}.warm{display:flex;flex-direction:column;gap:6px}.keep{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.keep .chip{padding:4px 10px}.keep>span:first-child{flex-basis:100%}
 .sets .n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .sets .hard{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 4px 36px}.sets .hard .chip{padding:4px 10px}
 .sets .bwc{color:var(--muted);font-size:13px;font-weight:600}
@@ -575,7 +575,7 @@ addEventListener("pagehide",()=>cloudFlush());
 
 /* ---------- profiel en schakelaars ----------
    config/profile = {name, nick, inspector, babyJokes, hellos[], liftBadges[], features{...}} (enkel de coach schrijft) */
-const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false,addSet:false,rir:false,warmup:false,sessionBar:true,swap:false,short:false,hardest:false,muscles:false,report:false,game:false};
+const FEATURES={charts:false,pets:true,rewards:true,badges:true,streak:true,confetti:true,reactions:true,restTimer:true,sheet:true,bonus:false,pain:false,feedback:false,addSet:false,rir:false,warmup:false,sessionBar:true,swap:false,short:false,hardest:false,muscles:false,report:false,game:false,keep:false};
 let ORIG=null;
 function applyProfile(p){
   if(!ORIG)ORIG={HELLOS:HELLOS.slice(),QUOTES:QUOTES.slice(),TEASE_SURPRISE:TEASE_SURPRISE.slice(),GIFT_SHAKE:GIFT_SHAKE.slice()};
@@ -1019,6 +1019,7 @@ async function boot(){
   if(!db){noDb=true;render();return}
   if(me&&!isOwner)cloudInit();
   db.doc("config/profile").onSnapshot(s=>{applyProfile(s.exists?s.data():{});soft()},()=>{});
+  db.collection("keep").onSnapshot(s=>{votes={};s.docs.forEach(d=>votes[d.id]=d.data());soft()},()=>{});
   db.collection("feedback").onSnapshot(s=>{feedback=s.docs.map(d=>Object.assign({id:d.id},d.data()));soft()},()=>{});
   db.doc("config/sheet").onSnapshot(s=>{sheetCfg=s.exists?s.data():null;gotSheetCfg=true;sheetMaybeFirst();soft()},()=>{gotSheetCfg=true});
   if(!isOwner)c.use("mcp").then(m=>{mcp=m||null;mcpReady=true;sheetMaybeFirst();soft()},()=>{mcpReady=true});
@@ -1187,7 +1188,7 @@ function showMus(id){
     ${ex.cue&&!(Array.isArray(ex.how)&&ex.how.length)?`<p class="muted small">Tip: ${esc(ex.cue)}</p>`:""}</div>`;el.hidden=false;
 }
 function hardParts(ex){if(Array.isArray(ex.hard))return ex.hard;const k=ex.lift||MUSA[ex.id]||ex.id;return {squat:["Bottom","Middle","Top"],deadlift:["Off the floor","At the knee","Lockout"],bench:["Off the chest","Middle","Lockout"],chestpress:["Start","Middle","End"]}[k]||(ex.isTop?["Start","Middle","End"]:null)}
-let swapOpen=null;
+let swapOpen=null,votes={};
 function renderWorkout(m){
   const w=aw();
   if(!w){m.innerHTML=`<div class="card empty"><h2>This workout changed</h2><button class="btn" data-act="discard-now">Back to today</button></div>`;return}
@@ -1213,7 +1214,7 @@ function renderWorkout(m){
         <label class="field"><input id="r-${ex.id}-${i}" inputmode="numeric" data-r="${ex.id}:${i}" value="${esc(r.r)}" aria-label="Reps set ${i+1}"></label>
         <button class="tick ${r.done?"on":""}" data-act="check:${ex.id}:${i}" aria-label="Set ${i+1} done">${r.done?CHECK:""}</button>${(F.rir||ex.st)&&r.done&&!ex.bw?`<div class="rir"><span class="muted small">Reps left in the tank?</span>${[0,1,2,3].map(v=>`<button class="chip ${r.rir===v?"on":""}" data-act="rir:${ex.id}:${i}:${v}">${v===3?"3+":v}</button>`).join("")}</div>`:""}${hp&&r.done&&i===hardAt?`<div class="hard"><span class="muted small">Hardest part?</span>${hp.concat(["All fine"]).map((v,j)=>`<button class="chip ${r.hard===v?"on":""}" data-act="hard:${ex.id}:${i}:${j}">${esc(v)}</button>`).join("")}</div>`:""}`).join("")}
       </div>${F.addSet?`<div class="row"><button class="btn quiet small" data-act="addset:${ex.id}">+ Add set</button>${rows.length>ex.sets&&!rows[rows.length-1].done?`<button class="btn ghost small" data-act="delset:${ex.id}">Remove set</button>`:""}</div>`:""}
-      ${canSwap?(swapOpen===ex.id?`<div class="swapbox"><b class="small">Do this instead:</b><div class="row">${alts.filter(a=>a.id!==ex.id&&!w.exercises.some(e=>e.id===a.id)).map(a=>`<button class="chip" data-act="swap:${esc(orig.id)}:${esc(a.id)}">${esc(a.name)}</button>`).join("")}${ex.swapFor?`<button class="chip" data-act="swap:${esc(orig.id)}:-">Back to ${esc(orig.name)}</button>`:""}<button class="chip" data-act="swapopen:-">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="swapopen:${esc(ex.id)}">🔁 Taken? Swap exercise</button>`):""}${painHTML(ex)}</section>`;
+      ${canSwap?(swapOpen===ex.id?`<div class="swapbox"><b class="small">Do this instead:</b><div class="row">${alts.filter(a=>a.id!==ex.id&&!w.exercises.some(e=>e.id===a.id)).map(a=>`<button class="chip" data-act="swap:${esc(orig.id)}:${esc(a.id)}">${esc(a.name)}</button>`).join("")}${ex.swapFor?`<button class="chip" data-act="swap:${esc(orig.id)}:-">Back to ${esc(orig.name)}</button>`:""}<button class="chip" data-act="swapopen:-">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="swapopen:${esc(ex.id)}">🔁 Taken? Swap exercise</button>`):""}${keepHTML(ex)}${painHTML(ex)}</section>`;
   };
   mainEx(w).forEach(exCards);
   const bx=bonusEx(w);
@@ -1275,6 +1276,18 @@ function liftSummary(){
     return{key:k,label,best:ws.length?Math.max(...ws.map(x=>x.w)):0,first:ws.length?ws[0].w:0,pts:ws}});
 }
 
+function keepHTML(ex){
+  if(!F.keep)return "";const v=votes[ex.id];const k=v?v.keep:null;
+  return `<div class="keep"><span class="muted small">Keep this exercise in your program?</span><button class="chip ${k===true?"on":""}" data-act="keep:${esc(ex.id)}:1" aria-pressed="${k===true}">👍 Keep</button><button class="chip ${k===false?"on":""}" data-act="keep:${esc(ex.id)}:0" aria-pressed="${k===false}">👎 Drop</button>${k===false?`<span class="muted small" style="flex-basis:100%">${esc(COACHN)} will see this and swap it. Until then it stays in your workout.</span>`:""}</div>`;
+}
+function setKeep(id,val){
+  if(preview){toast("Preview: nothing is saved");return}
+  const ex=exByKey()[id]||{};const cur=votes[id];const ref=db.collection("keep").doc(id);
+  if(cur&&cur.keep===val){delete votes[id];ref.delete().catch(()=>{});render();return}
+  const d={ex:id,name:ex.name||id,keep:val,at:Date.now(),workout:active?active.key:null,by:me||null};
+  votes[id]=d;ref.set(d).catch(()=>toast("Couldn't save. Try again."));
+  toast(val?"Noted: you want to keep it 👍":"Noted: "+COACHN+" will look for something else");render();
+}
 function painHTML(ex){
   if(!F.pain)return "";
   if(painFor!==ex.id)return `<button class="btn small quiet" style="align-self:flex-start" data-act="pain:${esc(ex.id)}">🩹 Something hurts?</button>`;
@@ -1567,6 +1580,7 @@ document.addEventListener("click",e=>{
   else if(a==="pick"){chosen=x;render()}
   else if(a==="start"||a==="startshort"){if(canWrite===false&&!preview){toast("Ask Paul for edit access first");return}startWorkout(x,a==="startshort")}
   else if(a==="short"){if(!active)return;active.short=!active.short;syncRows();persist(true);render();toast(active.short?"Short version: the essentials only ⚡":"Full workout it is 💪")}
+  else if(a==="keep")setKeep(x,y==="1");
   else if(a==="swapopen"){swapOpen=x==="-"?null:x;render()}
   else if(a==="swap"){if(!active)return;active.swap=active.swap||{};const cur=active.swap[x]||x;if((active.sets[cur]||[]).some(r=>r.done))return;delete active.sets[cur];if(y==="-")delete active.swap[x];else active.swap[x]=y;swapOpen=null;syncRows();persist(true);render()}
   else if(a==="hard"){const r=active&&active.sets[x]&&active.sets[x][+y];const ex=active&&(aw().exercises||[]).find(q=>q.id===x);if(!r||!ex)return;const v=(hardParts(ex)||[]).concat(["All fine"])[+z];r.hard=r.hard===v?null:v;persist(true);render()}
