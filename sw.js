@@ -9,7 +9,8 @@ self.addEventListener("fetch", e => {
   if (r.method !== "GET") return;
   if (r.mode === "navigate" && u.origin === location.origin) {
     const key = u.origin + u.pathname.replace(/index\.html$/, "");
-    const net = fetch(r).then(res => { if (res.ok) { const k = res.clone(); e.waitUntil(caches.open(C).then(c => c.put(key, k))); } return res; });
+    // no-cache: altijd bij de server navragen of er een nieuwe versie is (GitHub laat pagina's anders 10 min onthouden)
+    const net = fetch(r.url, { cache: "no-cache", credentials: "same-origin" }).then(res => { if (res.ok) { const k = res.clone(); e.waitUntil(caches.open(C).then(c => c.put(key, k))); } return res; });
     net.catch(() => {});
     e.waitUntil(net.catch(() => {}));
     e.respondWith(caches.match(key).then(old => old ? Promise.race([net.catch(() => old), new Promise(ok => setTimeout(() => ok(old), 3000))]) : net));

@@ -457,6 +457,18 @@ body.training .rest{bottom:calc(10px + env(safe-area-inset-bottom,0px))}body.tra
   if (KEY) flush();
   // Offline openen: sw.js bewaart de laatste versie van de app op dit toestel
   if ("serviceWorker" in navigator && location.protocol === "https:" && !window.__DEMO) navigator.serviceWorker.register("sw.js").catch(function () {});
+  // Komt de app weer in beeld en is er een nieuwe versie, dan herlaadt ze zichzelf (nooit tijdens een training of terwijl iemand typt)
+  var tag = null, tagAt = 0;
+  function checkNew() {
+    if (location.protocol.indexOf("http") !== 0 || window.__DEMO || document.visibilityState !== "visible" || Date.now() - tagAt < 20000) return; tagAt = Date.now();
+    fetch(location.pathname, { method: "HEAD", cache: "no-store" }).then(function (r) {
+      var t = r.ok && (r.headers.get("etag") || r.headers.get("last-modified")); if (!t) return; if (!tag) { tag = t; return; }
+      if (t.replace(/^W\//, "") === tag.replace(/^W\//, "")) return;
+      var a = document.activeElement; if (window.__busy && window.__busy() || a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+      location.reload();
+    }).catch(function () {});
+  }
+  if (KEY) { checkNew(); setInterval(checkNew, 300000); document.addEventListener("visibilitychange", checkNew); }
 
   window.claude = Object.freeze({
     friend: function (body) { return post(body); },
@@ -490,6 +502,7 @@ let db=null,user=null,me=null,isOwner=false,canWrite=null;
 let lastPetId=null,petTimer=null,shakeLine="";
 let live=null,draft=null,sessions=[],rewards=[],gotLive=false,gotSessions=false,stale=false,dbErr=null,noDb=false;
 let mode="athlete",view="home",preview=false;
+window.__busy=()=>!!active||!!summary||finishing;
 let histN=8,chosen=null,active=null,finishing=false,confirmDiscard=false,openSess=null,saving=false,noteDraft=null;
 let restEnd=0,restTimer=null,summary=null,seenReact=0;
 let rwForm={title:"",n:"12",surprise:false,h1:"",h2:""},reactDraft={};
