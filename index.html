@@ -245,7 +245,8 @@ body.training .tabs{display:none}body.training header{position:static}
 .rest{border-radius:18px;padding:8px 10px 8px 14px;align-items:center}.rest .bm{appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;flex:1;min-width:0;padding:2px 0;display:flex;flex-direction:column;cursor:pointer;min-height:42px;justify-content:center;border-radius:0}
 .rest .bm .rt{flex:none;font-size:18px;font-weight:700;line-height:1.25}.rest .bm .rt small{font-size:13px;font-weight:500;opacity:.75;margin-left:8px}.rest .bm .nx{font-size:13px;font-weight:500;line-height:1.3;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .rest.over .bm .nx{color:#fff}:root[data-theme="dark"] .rest.over .bm .nx{color:#10241b}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rest.over .bm .nx{color:#10241b}}
-body.training .rest{bottom:calc(10px + env(safe-area-inset-bottom,0px))}body.training{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}body.training .pet{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+body.training .rest{bottom:calc(10px + env(safe-area-inset-bottom,0px))}body.training{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}body.training .pet{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+.rest .bm .tot{opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
 .prog{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);font-weight:600}.prog .bar{flex:1;height:8px}
 /* vriend mee */
 .hero .btn.quiet,.hero .swapbox{background:var(--surface)}.hero .swapbox .btn.quiet{background:var(--soft)}
@@ -1264,14 +1265,14 @@ function barRender(){
   const now=Date.now(),s=HOLD?"hold":restEnd&&restEnd-now>-180000?(restEnd>now?"rest":"over"):"idle",away=view!=="workout",n=barNext();
   el.hidden=false;el.dataset.s=s;el.classList.toggle("over",s==="over"||s==="hold"&&HOLD.ph==="hold");document.body.classList.add("resting");
   const sub=away?"← Back to workout":s==="hold"?"Stay strong":s==="rest"&&n.s||n.t;
-  const main=`<button class="bm" data-act="${s==="hold"&&!away?"nop":"gonext"}"><span class="rt" ${s==="idle"?'id="sbarT"':'role="timer"'}></span><span class="nx">${esc(sub)}</span></button>`;
+  const main=`<button class="bm" data-act="${s==="hold"&&!away?"nop":"gonext"}"><span class="rt" ${s==="idle"?'id="sbarT"':'role="timer"'}></span><span class="nx">${esc(sub)}</span>${s==="idle"?"":`<span class="nx tot"><span id="barTot"></span>${n.end?` · ends ~${n.end}`:""}</span>`}</button>`;
   const btns=s==="rest"?`<button class="adj" data-act="rest-adj:-15" aria-label="15 seconds less rest">−15</button><button class="adj" data-act="rest-adj:15" aria-label="15 seconds more rest">+15</button>${F.game&&!mkOpen?'<button data-act="game-open" class="gm-play" aria-label="Play a game">🔎</button>':""}<button data-act="rest-skip">Skip</button>`:s==="over"?`<button data-act="rest-skip">OK</button>`:s==="hold"?`<button data-act="hold-stop">Stop</button>`:n.end?`<span class="small" style="opacity:.8;padding-right:6px">Ends ~${n.end}</span>`:"";
   const h=main+btns;if(el._h!==h){el._h=h;el.innerHTML=h}
   barTime();
 }
 function barTime(){const t=document.querySelector("#rest .rt");if(!t||!active)return;const s=$("#rest").dataset.s,left=Math.ceil((restEnd-Date.now())/1000);
-  const x=s==="rest"?`Rest ${mmss(Math.max(0,left))}`:s==="over"?`Go! +${mmss(Math.max(0,-left))}`:s==="hold"&&HOLD?holdText():sbarT();if(t.textContent!==x)t.textContent=x}
-setInterval(()=>{if(active)barTime()},1000);
+  const x=s==="rest"?`Rest ${mmss(Math.max(0,left))}`:s==="over"?`Go! +${mmss(Math.max(0,-left))}`:s==="hold"&&HOLD?holdText():sbarT();if(t.textContent!==x)t.textContent=x;const q=document.getElementById("barTot");if(q){const y=(s==="idle"?"":"Total "+sbarT());if(q.textContent!==y)q.textContent=y}}
+setInterval(()=>{if(active)barTime()},1000);setInterval(()=>{if(active)barRender()},15000); /* einduur mee laten opschuiven */
 function sbarT(){return idleLong()?"⏸ "+fmtDur(activeSec()):fmtDur(activeSec())}
 function renderTabs(){
   const unlocked=openRewards().filter(r=>rewardState(r).unlocked).length;
