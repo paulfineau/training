@@ -157,7 +157,7 @@ function render() {
   m.innerHTML = `<div class="grid">${athletes.map(cardHTML).join("")}</div>
   <section class="card"><h3>+ ${tr("Atleet toevoegen", "Add athlete")}</h3>
     <p class="muted small" style="margin:0">${tr("Vul een naam in. Je krijgt meteen een persoonlijke link en een eigen sheet. Alle schakelaars staan zoals bij Sara; het programma schrijf je daarna (of vraag het aan Claude).", "Enter a name. You get a personal link and a separate sheet right away. All switches are set like Sara's; you write the programme afterwards (or ask Claude).")}</p>
-    <div class="row" style="flex-wrap:nowrap"><input type="text" id="newname" placeholder="${tr("Naam", "Name")}" value="${esc(newAth.naam)}"><button class="btn" data-act="create" ${newAth.busy ? "disabled" : ""}>${newAth.busy ? tr("Bezig…", "Working…") : tr("Toevoegen", "Add")}</button></div>
+    <div class="row" style="flex-wrap:nowrap"><input type="text" id="newname" placeholder="${tr("Naam", "Name")}" value="${esc(newAth.naam)}"><select id="newbody" aria-label="${tr("Lichaam in de spierkaart", "Body in the muscle card")}" style="width:auto"><option value="f">${tr("Vrouw", "Woman")}</option><option value="m" ${newAth.body === "m" ? "selected" : ""}>Man</option></select><button class="btn" data-act="create" ${newAth.busy ? "disabled" : ""}>${newAth.busy ? tr("Bezig…", "Working…") : tr("Toevoegen", "Add")}</button></div>
     ${newAth.res ? `<div class="card" style="background:var(--good-soft);border:0"><b>${esc(newAth.res.naam)} ${tr("is toegevoegd", "has been added")} 🎉</b><span class="small">${tr("Stuur deze link:", "Send this link:")}</span><code>${esc(newAth.res.link)}</code><div class="row"><button class="btn small" data-act="copy:${esc(newAth.res.link)}">${tr("Kopieer link", "Copy link")}</button></div></div>` : ""}
   </section>`;
 }
@@ -189,7 +189,7 @@ function renderAthlete(m) {
   if (tab === "schakelaars") {
     const f = features(d);
     html += `<section class="card"><h3>${tr("Wat ziet", "What does")} ${esc(a.naam)}${tr("?", " see?")}</h3><p class="muted small" style="margin:0">${tr("Wijzigingen zijn meteen bewaard;", "Changes are saved right away;")} ${esc(a.naam)} ${tr("ziet ze bij de volgende opening (of binnen een minuut).", "sees them the next time the app opens (or within a minute).")}</p>
-      ${FEATURES.map(([k, l, , en]) => `<label class="sw"><span>${esc(tr(l, en))}</span><input type="checkbox" class="toggle" data-feat="${k}" ${f[k] ? "checked" : ""}></label>`).join("")}</section>`;
+      ${FEATURES.map(([k, l, , en]) => `<label class="sw"><span>${esc(tr(l, en))}</span><input type="checkbox" class="toggle" data-feat="${k}" ${f[k] ? "checked" : ""}></label>`).join("")}<label class="sw"><span>${tr("Lichaam in de spierkaart", "Body in the muscle card")}</span><select data-body style="width:auto">${[["f", "Vrouw", "Woman"], ["m", "Man", "Man"]].map(([v, n, e]) => `<option value="${v}" ${(d.profile.body === "m" ? "m" : "f") === v ? "selected" : ""}>${tr(n, e)}</option>`).join("")}</select></label></section>`;
   }
   if (tab === "link") html += `<section class="card"><h3>${tr("Persoonlijke link", "Personal link")}</h3><p class="muted small" style="margin:0">${tr("Deze link geeft toegang tot de app van", "This link gives access to the app of")} ${esc(a.naam)}. ${tr("Stuur hem enkel naar", "Only send it to")} ${esc(a.naam)}.</p><code>${esc(a.link)}</code><div class="row"><button class="btn small" data-act="copy:${esc(a.link)}">${tr("Kopieer link", "Copy link")}</button><a class="btn small quiet" style="text-decoration:none" href="${esc(a.sheet)}" target="_blank" rel="noopener">${tr("Open sheet", "Open sheet")}</a></div></section>`;
   m.innerHTML = html;
@@ -463,10 +463,10 @@ document.addEventListener("click", async e => {
   else if (a === "copy") { try { await navigator.clipboard.writeText(x); toast(tr("Link gekopieerd", "Link copied")); } catch (er) { toast(tr("Kopiëren lukte niet, selecteer de link", "Copying failed, select the link")); } }
   else if (a === "create") {
     const naam = ($("#newname").value || "").trim(); if (!naam) return toast(tr("Vul een naam in", "Enter a name"));
-    newAth = { naam, busy: true, res: null }; render();
+    const body = newAth.body === "m" ? "m" : "f"; newAth = { naam, body, busy: true, res: null }; render();
     try {
       const r = await post({ a: "createAthlete", naam, app: "app" });
-      const prof = { name: naam, nick: naam, babyJokes: false, liftBadges: [], features: Object.assign(Object.fromEntries(FEATURES.map(([k]) => [k, true]))) };
+      const prof = { body, name: naam, nick: naam, babyJokes: false, liftBadges: [], features: Object.assign(Object.fromEntries(FEATURES.map(([k]) => [k, true]))) };
       const sid = (String(r.sheet).match(/\/d\/([A-Za-z0-9_-]+)/) || [])[1] || "";
       const docs = [{ path: "config/profile", json: JSON.stringify(prof), ts: Date.now() }];
       if (sid) docs.push({ path: "config/sheet", json: JSON.stringify({ spreadsheetId: sid, url: r.sheet, linkedAt: Date.now(), linkedBy: "coach", tabsOk: false }), ts: Date.now() });
@@ -494,6 +494,8 @@ document.addEventListener("change", async e => {
   if (t.dataset.styper !== undefined) { const dr = styDraft(sel); dr.perWeek = +t.value || 2; render(); }
   if (t.dataset.styrestart !== undefined) { const dr = styDraft(sel); dr.restart = t.checked; render(); }
   if (t.dataset.role !== undefined) { const dr = styDraft(sel); if (t.value) dr.lifts[t.dataset.role] = t.value; else delete dr.lifts[t.dataset.role]; render(); }
+  if (t.dataset.body !== undefined) { try { await saveProfile(sel, { body: t.value }); toast(tr("Bewaard", "Saved")); } catch (er) { toast(tr("Niet gelukt", "Failed")); render(); } }
+  if (t.id === "newbody") newAth.body = t.value;
   if (t.dataset.feat) {
     const d = data[sel]; const f = features(d); f[t.dataset.feat] = t.checked;
     try { await saveProfile(sel, { features: f }); toast(tr("Bewaard", "Saved")); } catch (er) { t.checked = !t.checked; toast(tr("Niet gelukt", "Failed")); }
