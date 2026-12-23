@@ -66,6 +66,7 @@ const APP = new URL("../", location.href).href;
 // Schakelaars per atleet. Al het andere staat vast voor iedereen (FIXED in de app, keuze Paul 23/12/2026).
 // [sleutel, Nederlands, standaard, Engels]
 const FEATURES = [
+  ["friends", "Vriend laten meetrainen (Friend joining)", false, "Let a friend join the workout"],
   ["addEx", "Zelf oefeningen toevoegen tijdens de training", true, "Add exercises during the workout"],
   ["keep", "Per oefening: houden of schrappen", false, "Per exercise: keep or drop"],
   ["game", "Minigame tijdens de rust (Murdoku)", false, "Mini-game during rest (Murdoku)"],
@@ -468,7 +469,7 @@ document.addEventListener("click", async e => {
     const body = newAth.body === "m" ? "m" : "f"; newAth = { naam, body, busy: true, res: null }; render();
     try {
       const r = await post({ a: "createAthlete", naam, app: "app" });
-      const prof = { body, name: naam, nick: naam, babyJokes: false, liftBadges: [], features: Object.assign(Object.fromEntries(FEATURES.map(([k]) => [k, true]))) };
+      const prof = { body, name: naam, nick: naam, babyJokes: false, liftBadges: [], features: Object.assign(Object.fromEntries(FEATURES.map(([k, , def]) => [k, k === "friends" ? def : true]))) };
       const sid = (String(r.sheet).match(/\/d\/([A-Za-z0-9_-]+)/) || [])[1] || "";
       const docs = [{ path: "config/profile", json: JSON.stringify(prof), ts: Date.now() }];
       if (sid) docs.push({ path: "config/sheet", json: JSON.stringify({ spreadsheetId: sid, url: r.sheet, linkedAt: Date.now(), linkedBy: "coach", tabsOk: false }), ts: Date.now() });

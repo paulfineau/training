@@ -238,6 +238,9 @@ body.resting{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .seg{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px}.seg .tab{padding:9px 4px}
 input[type=date]{font:600 16px var(--body);color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
 textarea,select,.rinput{font-size:16px}
+/* vriend mee */
+.fr{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}.fr .sets .n{color:var(--lilac-ink)}.frl{font:600 14px var(--body);color:var(--lilac-ink)}
+.linkbox{width:100%;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:500 16px var(--body);padding:9px 12px;min-width:0}
 /* compacte training */
 .cline{appearance:none;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;width:100%;text-align:left;color:var(--ink);font:600 15px/1.3 var(--body);cursor:pointer;min-height:52px}
 .cline .cn{flex:1;min-width:0}.cline .cs{color:var(--muted);font-weight:500;font-size:13px;text-align:right}.cline .ck{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:var(--accent-ink)}.cline.ok .ck{background:var(--good);border-color:var(--good)}.cline.ok .ck svg{width:14px;height:14px}.cline.ok .cn{color:var(--muted)}
@@ -295,6 +298,8 @@ textarea,select,.rinput{font-size:16px}
   var docs = lsGet("docs", {});      // pad -> {d: data|null, ts}
   var outbox = lsGet("outbox", {});  // pad -> {json, ts}
   var loaded = false, loadErr = null, listeners = [];
+  var ended = false; // vriendenlink die afgelopen is
+  function gone(e) { if (e && e.server && /verlopen/.test(e.message)) { ended = true; notify(true); } }
   function exists(p) { return docs[p] && docs[p].d != null; }
   function docSnap(p) {
     var x = docs[p];
@@ -341,7 +346,7 @@ textarea,select,.rinput{font-size:16px}
       Object.keys(docs).forEach(function (p) { if (!outbox[p] && (docs[p].ts >= t0 || sentAt[p] >= t0) && (!fresh[p] || fresh[p].ts < docs[p].ts)) fresh[p] = docs[p]; });
       docs = fresh; loaded = true; loadErr = null; lsSet("docs", docs); notify();
     }, function (e) {
-      loadErr = e;
+      loadErr = e; gone(e);
       if (!hasData()) listeners.forEach(function (l) { if (l.err) try { l.err(e); } catch (x) {} });
     });
   }
@@ -406,7 +411,7 @@ textarea,select,.rinput{font-size:16px}
   var me = lsGet("me", null);
   function uidOf(j) { return j.uid || (j.coach ? "coach" : String(j.naam || "athlete").toLowerCase().replace(/[^a-z0-9_-]/g, "") || "athlete"); }
   if (me && !me.uid) me.uid = uidOf(me);
-  var meP = !KEY ? Promise.resolve(null) : post({ a: "me" }).then(function (j) { me = { coach: !!j.coach, uid: uidOf(j), naam: j.naam || "" }; lsSet("me", me); return me; }, function () { return me; });
+  var meP = !KEY ? Promise.resolve(null) : post({ a: "me" }).then(function (j) { me = { coach: !!j.coach, uid: uidOf(j), naam: j.naam || "", friend: !!j.friend, host: j.host || "" }; lsSet("me", me); return me; }, function (e) { gone(e); return me; });
   // Trage of geen verbinding: na 3 seconden verder met wat dit toestel nog weet
   if (me) meP = Promise.race([meP, new Promise(function (ok) { setTimeout(function () { ok(me); }, 3000); })]);
   var user = Object.freeze({
@@ -443,12 +448,14 @@ textarea,select,.rinput{font-size:16px}
   if ("serviceWorker" in navigator && location.protocol === "https:" && !window.__DEMO) navigator.serviceWorker.register("sw.js").catch(function () {});
 
   window.claude = Object.freeze({
+    friend: function (body) { return post(body); },
+    ended: function () { return ended; },
     offline: function () { return !!loadErr && !loaded || navigator.onLine === false; },
     use: function (name) {
       if (!KEY) return Promise.resolve(null);
       if (name === "db") return Promise.resolve(db);
       if (name === "user") return Promise.resolve(user);
-      if (name === "mcp") return meP.then(function (m) { return m && !m.coach ? mcp : null; });
+      if (name === "mcp") return meP.then(function (m) { return m && !m.coach && !m.friend ? mcp : null; });
       return Promise.resolve(null);
     }
   });
@@ -642,12 +649,14 @@ addEventListener("pagehide",()=>cloudFlush());
 /* ---------- profiel en schakelaars ----------
    config/profile = {name, nick, inspector, babyJokes, hellos[], liftBadges[], features{...}} (enkel de coach schrijft) */
 /* Keuze Paul 23/12/2026: enkel FEATURES zijn nog schakelaars per atleet; FIXED geldt voor iedereen, wat er ook in het profiel staat. */
-const FEATURES={addEx:true,keep:false,game:false,rewards:true,pets:true};
+const FEATURES={friends:false,addEx:true,keep:false,game:false,rewards:true,pets:true};
 const FIXED={restTimer:true,sessionBar:true,warmup:true,rir:true,swap:true,pain:true,addSet:true,short:true,bonus:true,figs:true,muscles:true,report:true,charts:true,feedback:true,reactions:true,sheet:true,badges:true,streak:true,confetti:true,hardest:false};
+/* wie via een vriendenlink binnenkomt: enkel de training, niets van de atleet of de coach */
+const FRIENDF={friends:false,addEx:false,keep:false,game:false,rewards:false,pets:false,badges:false,streak:false,feedback:false,reactions:false,sheet:false,hardest:false};
 let ORIG=null;
 function applyProfile(p){
   if(!ORIG)ORIG={HELLOS:HELLOS.slice(),QUOTES:QUOTES.slice(),TEASE_SURPRISE:TEASE_SURPRISE.slice(),GIFT_SHAKE:GIFT_SHAKE.slice()};
-  PROFILE=p||{};F=Object.assign({},FEATURES,PROFILE.features||{},FIXED);COACHN=PROFILE.coach||"Paul";if(COACHN!=="Paul")coachNames(document.body);
+  PROFILE=p||{};F=Object.assign({},FEATURES,PROFILE.features||{},FIXED);if(PROFILE.friend)Object.assign(F,FRIENDF);COACHN=PROFILE.coach||"Paul";if(COACHN!=="Paul")coachNames(document.body);
   ATHLETE=PROFILE.name||(window.__TRAINING&&window.__TRAINING.naam)||ATHLETE||"";
   NICK=PROFILE.nick||ATHLETE;INSP=PROFILE.inspector||("Inspector "+NICK);
   const sub=t=>t.replace(/Inspector Baby/g,INSP).replace(/\bBaby\b/g,NICK);
@@ -1193,6 +1202,8 @@ async function boot(){
   if(me&&!isOwner)cloudInit();
   db.doc("config/profile").onSnapshot(s=>{applyProfile(s.exists?s.data():{});soft()},()=>{});
   db.collection("keep").onSnapshot(s=>{votes={};s.docs.forEach(d=>votes[d.id]=d.data());soft()},()=>{});
+  db.collection("friends").onSnapshot(s=>{pals=s.docs.map(d=>Object.assign({id:d.id},d.data()));soft()},()=>{});
+  db.collection("friendlog").onSnapshot(s=>{palLog=s.docs.map(d=>Object.assign({id:d.id},d.data()));soft()},()=>{});
   db.collection("extras").onSnapshot(s=>{extras={};s.docs.forEach(d=>extras[d.id]=d.data());soft()},()=>{});
   db.collection("feedback").onSnapshot(s=>{feedback=s.docs.map(d=>Object.assign({id:d.id},d.data()));soft()},()=>{});
   db.doc("config/sheet").onSnapshot(s=>{sheetCfg=s.exists?s.data():null;gotSheetCfg=true;sheetMaybeFirst();soft()},()=>{gotSheetCfg=true});
@@ -1210,6 +1221,7 @@ function render(){
   renderHeader();renderTabs();
   const m=$("#main");
   if(noDb){m.innerHTML=`<div class="card empty"><h2>${mode==="coach"?"Geen verbinding":"Can't connect"}</h2><p class="muted">${mode==="coach"?"Open deze pagina met je coachlink.":"Open the app with the personal link Paul sent you."}</p></div>`;return}
+  if(!active&&!summary&&window.claude&&claude.ended&&claude.ended()){m.innerHTML=`<div class="card empty"><h2>This link has ended</h2><p class="muted">Training together again? Ask ${esc(PROFILE.host||"your friend")} to invite you. This same link will work again, with your weights from last time.</p></div>`;return}
   if(dbErr){m.innerHTML=`<div class="card empty"><h2>${mode==="coach"?"Data niet bereikbaar":"Your plan can't be reached"}</h2><p class="muted">${mode==="coach"?"Herlaad de pagina later.":"Try again in a moment."}</p></div>`;return}
   if(!gotLive){m.innerHTML=`<div class="card empty"><h2>${stale?(mode==="coach"?"Nog geen verbinding…":"Still connecting…"):"Loading…"}</h2></div>`;return}
   if(mode==="coach")renderCoach(m);else renderAthlete(m);
@@ -1219,7 +1231,7 @@ function renderHeader(){
   const h=$("#hdr");let toggle="";
   if(isOwner)toggle=mode==="coach"?`<button class="btn small quiet" data-act="as-athlete">Bekijk als ${esc(ATHLETE)}</button>`:`<button class="btn small ghost" data-act="as-coach">Terug naar coach</button>`;
   if(mode==="coach")h.innerHTML=`<div class="who"><div class="eyebrow">Coach · ${esc(live&&live.block||"")}</div><h1>${esc(ATHLETE)}</h1></div>${toggle}`;
-  else h.innerHTML=`<div class="who"><div class="eyebrow">${preview?"Preview · nothing is saved · ":""}${esc(live&&live.block||"Your plan")}</div><h1>${view==="feedback"?"Feedback":active&&view==="workout"?esc((aw()||{}).name||"Workout"):view==="progress"?esc(NICK)+"'s progress":HELLOS[Math.floor(Date.now()/864e5)%HELLOS.length]}</h1></div>${F.feedback&&view!=="feedback"?`<button class="btn small quiet" data-act="tab:feedback" aria-label="Feedback">💬</button>`:""}${toggle}`;
+  else h.innerHTML=`<div class="who"><div class="eyebrow">${preview?"Preview · nothing is saved · ":""}${esc(PROFILE.friend?"Training with "+PROFILE.host:live&&live.block||"Your plan")}</div><h1>${view==="feedback"?"Feedback":active&&view==="workout"?esc((aw()||{}).name||"Workout"):view==="progress"?esc(NICK)+"'s progress":NICK?HELLOS[Math.floor(Date.now()/864e5)%HELLOS.length]:"Training"}</h1></div>${F.feedback&&NICK&&view!=="feedback"?`<button class="btn small quiet" data-act="tab:feedback" aria-label="Feedback">💬</button>`:""}${toggle}`;
   const bar=mode!=="coach"&&active&&!active.past&&aw()&&(F.sessionBar||view!=="workout");
   h.classList.toggle("withbar",!!bar);
   if(bar)h.insertAdjacentHTML("beforeend",`<button class="sbar" id="sbar" data-act="gonext">${sbarHTML()}${view!=="workout"?'<span class="back">← Back to workout</span>':""}</button>`);
@@ -1295,9 +1307,10 @@ function renderAthlete(m){
     <ul class="exlist">${mainEx(w).map(ex=>{const s=suggest(ex);return `<li>${exName(ex,true)}<span>${esc(srLabel(ex))}${ex.bw?"":`${s.w===""?"":` · ${s.kind==="start"||s.kind==="phase"?"~":""}${fmtKg(s.w)} kg${ex.assist?" help":""}`}`}</span></li>`}).join("")}</ul>${bonusEx(w).length?`<p class="muted small" style="margin:0">+ bonus if you have time: ${bonusEx(w).map(ex=>esc(ex.name)).join(" · ")}</p>`:""}
     ${F.short&&w.exercises.some(e=>e.short)?`<button class="btn quiet block" data-act="startshort:${key}">⚡ Short on time? Do the ~${esc(shortMin(w))} min version</button>`:""}
     ${o.length>1?`<div class="row"><span class="muted small">Or do instead:</span>${o.filter(k=>k!==key).map(k=>`<button class="chip" data-act="pick:${k}">${esc(workouts()[k].short||k)}</button>`).join("")}</div>`:""}
-    ${pastOpen?`<div class="swapbox"><b class="small">When did you do ${esc(w.name)}?</b><div class="row"><input type="date" id="pdate" value="${dayStr(Date.now()-864e5)}" max="${dayStr(Date.now())}" aria-label="Date of the workout"><button class="btn small" data-act="paststart:${key}">Fill it in</button><button class="btn small quiet" data-act="pastopen">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="pastopen">🗓️ Trained without the app? Log it</button>`}
+    ${friendHTML(key)}
+    ${PROFILE.friend?"":pastOpen?`<div class="swapbox"><b class="small">When did you do ${esc(w.name)}?</b><div class="row"><input type="date" id="pdate" value="${dayStr(Date.now()-864e5)}" max="${dayStr(Date.now())}" aria-label="Date of the workout"><button class="btn small" data-act="paststart:${key}">Fill it in</button><button class="btn small quiet" data-act="pastopen">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="pastopen">🗓️ Trained without the app? Log it</button>`}
   </section>`}
-  <section class="card"><div class="row between"><h3>This week</h3><span class="muted small">${thisWeek} of ${goalMin}–${goalMax}</span></div><div class="dots">${dots}</div><p class="muted small" style="margin:0">${weekMsg}</p><div class="row">${streakLine(si)}</div></section>
+  ${PROFILE.friend?"":`<section class="card"><div class="row between"><h3>This week</h3><span class="muted small">${thisWeek} of ${goalMin}–${goalMax}</span></div><div class="dots">${dots}</div><p class="muted small" style="margin:0">${weekMsg}</p><div class="row">${streakLine(si)}</div></section>`}
   ${rw?`<section class="card">${rewardCard(rw,true)}</section>`:""}
   ${live.note&&noteSeen()?noteHTML():""}
   ${canWrite===false&&!preview?`<section class="card"><p class="muted small" style="margin:0">You can view this plan but not save workouts yet. Ask Paul to give you edit access.</p></section>`:""}`;
@@ -1309,10 +1322,82 @@ let noteMem=null;
 function noteSeen(){let v=noteMem;if(v==null)try{v=localStorage.getItem("training-note:"+SCOPE)}catch(e){}
   if(v==null&&gotSessions&&sessions.some(x=>!x.imported)){noteMem=v=noteHash();if(!preview)try{localStorage.setItem("training-note:"+SCOPE,v)}catch(e){}}return v===noteHash()}
 function noteHTML(){const seen=noteSeen();
-  if(seen&&!noteOpen)return `<button class="noteline" data-act="note"><span>Note from Paul</span><span>▸</span></button>`;
-  return `<section class="card note"><div class="row between"><div class="eyebrow" style="color:inherit">Note from Paul</div>${seen?`<button class="btn small quiet" data-act="note">Close</button>`:""}</div><p>${esc(live.note)}</p>${seen?"":`<button class="btn small" style="align-self:flex-start" data-act="noteok">Got it</button>`}</section>`}
+  if(seen&&!noteOpen)return `<button class="noteline" data-act="note"><span>${PROFILE.friend?"Before you start":"Note from Paul"}</span><span>▸</span></button>`;
+  return `<section class="card note"><div class="row between"><div class="eyebrow" style="color:inherit">${PROFILE.friend?"Before you start":"Note from Paul"}</div>${seen?`<button class="btn small quiet" data-act="note">Close</button>`:""}</div><p>${esc(live.note)}</p>${seen?"":`<button class="btn small" style="align-self:flex-start" data-act="noteok">Got it</button>`}</section>`}
 function shortMin(w){if(w.shortMinutes)return w.shortMinutes;const t=w.exercises.reduce((a,e)=>a+(+e.short||0)*((e.rest||90)+40),0)/60+5;return Math.max(10,Math.round(t/5)*5)}
 function dayStr(ms){const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+/* ---------- vriend mee (gevraagd door Clarisse, 24/12) ----------
+   friends/<id> {name, createdAt, lastAt} = vroegere vrienden. Twee manieren:
+   link = de vriend opent een eigen tijdelijke link (via het Coach-script, eigen gegevens in de tab FriendDocs); de atleet ziet enkel het aantal sets.
+   here = de vriend heeft geen telefoon: de atleet vinkt af (active.friend.sets), bewaard als friendlog/<vriend-id>__s<start> (werkt ook offline).
+   Telt nooit mee voor de atleet zelf. */
+let pals=[],palLog=[],buddy=null,frOpen=false,frPick=null,frName="",frBusy=false,frStat=null;
+try{const b=JSON.parse(localStorage.getItem("training-buddy:"+SCOPE)||"null");if(b&&b.id&&Date.now()-b.at<18*36e5)buddy=b}catch(e){}
+function setBuddy(b){buddy=b;frStat=null;frBar=false;frShow="";try{b?localStorage.setItem("training-buddy:"+SCOPE,JSON.stringify(b)):localStorage.removeItem("training-buddy:"+SCOPE)}catch(e){}}
+function curFriend(){return active&&!active.past?active.friend||null:buddy}
+function palId(n){const p=pals.find(q=>String(q.name).toLowerCase()===n.toLowerCase());if(p)return p.id;return (n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,20)||"friend")+"-"+Math.random().toString(36).slice(2,6)}
+function savePal(id,name){const o=pals.find(p=>p.id===id);db.collection("friends").doc(id).set({name,createdAt:o&&o.createdAt||Date.now(),lastAt:Date.now()}).catch(()=>{})}
+/* oefening zonder iets van de atleet: geen startgewicht, topset, stijl of persoonlijke uitleg waarom */
+function plainFor(ex){const o={};["id","name","lift","reps","sets","inc","rest","cue","how","mus","perHand","perSide","bw","assist","min","steps","fig","zone","timed","superset","bonus","short","nowarm"].forEach(k=>{if(ex[k]!=null)o[k]=ex[k]});
+  if(Array.isArray(ex.alts))o.alts=ex.alts.map(plainFor);return o}
+function friendProg(key){const w=workouts()[key];return {block:"Training with "+ATHLETE,continuous:true,goalMin:1,goalMax:1,order:[key],approvedAt:Date.now(),
+  note:`${ATHLETE} invited you to train together. Same workout, your own weights.\n• First time you do an exercise: start light. You should have 2 or 3 reps left at the end of each set.\n• Not sure how it works? Tap "how" next to the name.\n• Something hurts? Stop that exercise.`,
+  workouts:{[key]:{name:w.name,short:w.short||key,minutes:w.minutes||45,shortMinutes:w.shortMinutes||shortMin(w),exercises:w.exercises.map(plainFor)}}}}
+async function invite(id,name,key,quiet){
+  frBusy=true;if(!quiet)render();
+  try{const r=await claude.friend({a:"friendInvite",fid:id,naam:name,prog:JSON.stringify(friendProg(key))});savePal(id,name);
+    const b={id,name,mode:"link",key,link:r.link,at:Date.now()};
+    if(active&&!active.past){active.friend=Object.assign({sets:{}},active.friend&&active.friend.id===id?active.friend:{},{id,name,mode:"link",link:r.link});persist(true)}else setBuddy(b);
+    frOpen=false;frPick=null;frName="";if(!quiet)toast("Link ready. Send it to "+name+" 👋")}
+  catch(e){if(!quiet||active)toast(/actie/.test(e&&e.message||"")?"Links aren't switched on yet. You can tick for "+name+" on your phone.":"Couldn't make the link. Check your connection, or tick on your phone.")}
+  frBusy=false;render();
+}
+function hereMode(id,name){savePal(id,name);if(active&&!active.past){active.friend={id,name,mode:"here",sets:{}};persist(true)}else setBuddy({id,name,mode:"here",at:Date.now()});frOpen=false;frPick=null;frName="";render();frBar=false;render();toast("You can tick for "+name+" in every exercise 👋")}
+/* kaartje op het startscherm en bovenaan de training */
+function friendHTML(key){
+  if(!F.friends||preview||isOwner)return "";const f=curFriend();
+  if(f)return `<div class="swapbox"><div class="row between"><b class="small">👋 ${esc(f.name)} is joining</b><button class="btn small ghost" data-act="froff">Remove</button></div>${f.mode==="link"?`<span class="small">${frStat&&frStat.opened?esc(f.name)+" opened the link.":"Send this link to "+esc(f.name)+". It works for today only."}</span><div class="row"><button class="btn small" data-act="frshare">${navigator.share?"Send link":"Copy link"}</button><button class="btn small quiet" data-act="frhere">No phone? Tick on mine</button></div>${frShow?`<input class="linkbox" readonly value="${esc(frShow)}" aria-label="Link for your friend">`:""}`:`<span class="small">You tick for ${esc(f.name)} on this phone, in every exercise.</span><div class="row"><button class="btn small quiet" data-act="frlink:${esc(key)}">Send a link instead</button></div>`}</div>`;
+  if(!frOpen)return `<button class="btn small quiet" style="align-self:flex-start" data-act="fropen">👋 Friend joining?</button>`;
+  const L=pals.slice().sort((a,b)=>(b.lastAt||0)-(a.lastAt||0)).slice(0,8);
+  return `<div class="swapbox"><b class="small">Who's joining?</b>${L.length?`<div class="row">${L.map(p=>`<button class="chip ${frPick===p.id?"on":""}" data-act="frpick:${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>`:""}
+    <input class="linkbox" id="frname" maxlength="20" autocomplete="off" placeholder="${L.length?"Or type a new first name":"First name"}" value="${esc(frName)}" aria-label="First name of your friend">
+    <div class="row"><button class="btn small" data-act="frlink:${esc(key)}" ${frBusy?"disabled":""}>${frBusy?"Making the link…":"Send a link"}</button><button class="btn small quiet" data-act="frhere">Tick on my phone</button><button class="btn small quiet" data-act="fropen">Cancel</button></div>
+    <span class="muted small">Same workout, own weights. They can't see yours.</span></div>`;
+}
+function friendBar(){if(!F.friends||preview)return "";const f=active.friend;
+  if(!f)return frOpen?`<section class="card">${friendHTML(active.key)}</section>`:`<div class="row">${friendHTML(active.key)}</div>`;
+  if((f.mode==="here"||frStat&&frStat.opened)&&!frBar)return `<button class="noteline" data-act="frbar"><span>👋 ${esc(f.name)} is joining${frStat&&frStat.finished?" · finished 🎉":""}</span><span>▸</span></button>`;
+  return `<section class="card">${friendHTML(active.key)}</section>`}
+let frBar=false;
+function frWho(){const f=curFriend();if(f)return{id:f.id,name:f.name};const p=pals.find(q=>q.id===frPick);if(p)return{id:p.id,name:p.name};const n=(($("#frname")||{}).value||frName).trim().slice(0,20);return n?{id:palId(n),name:n}:null}
+async function shareLink(){const f=curFriend(),l=f&&f.link;if(!l)return;
+  if(navigator.share)try{await navigator.share({title:"Training with "+ATHLETE,text:`Train with me today! Same workout, your own weights:`,url:l});return}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(l);toast("Link copied. Paste it in a message to "+f.name)}catch(e){frShow=l;render()}}
+let frShow="";
+/* hoever zit de vriend? enkel aantallen, elke 30 s zolang de training in beeld is */
+async function friendPoll(){const f=curFriend();if(!f||f.mode!=="link"||!F.friends||preview||document.visibilityState!=="visible"||frStat&&frStat.finished)return;
+  try{const r=await claude.friend({a:"friendStatus",fid:f.id});const c=curFriend();if(!c||c.id!==f.id)return;const o=JSON.stringify(frStat);frStat=r;if(JSON.stringify(r)!==o){if(r.finished&&active)toast(f.name+" finished the workout 🎉");soft()}}catch(e){}}
+setInterval(friendPoll,30000);
+function friendPill(ex){const f=active&&active.friend;if(!f)return "";
+  const c=f.mode==="link"?frStat&&frStat.ex&&frStat.ex[ex.id]:(q=>q&&[q.filter(r=>r.done).length,q.length])(f.sets[ex.id]);
+  return c?`<span class="pill lilac" style="align-self:flex-start">${esc(f.name)} ${c[0]}/${c[1]}${c[1]&&c[0]>=c[1]?" ✓":""}</span>`:""}
+/* de atleet vinkt af voor de vriend: voorstel uit wat hier vroeger voor die vriend is ingevuld */
+function friendRowsOf(ex){const f=active.friend;if(f.sets[ex.id])return f.sets[ex.id];const keep=sessions;let r;
+  try{sessions=palLog.filter(s=>s.friend===f.id).sort((a,b)=>b.finishedAt-a.finishedAt);r=newRows(plainFor(ex))}finally{sessions=keep}
+  return f.sets[ex.id]=r}
+function friendSets(g){const f=active&&active.friend;if(!f||f.mode!=="here"||active.past)return "";
+  return g.map(ex=>{const rows=friendRowsOf(ex),tm=isTimed(ex);return `<div class="fr"><span class="frl">👋 ${esc(f.name)}${g.length>1?" · "+esc(ex.name):""}</span><div class="sets">${rows.map((r,i)=>`<span class="n">${i+1}</span>${ex.bw?`<span class="bwc">${tm?"hold":"bodyweight"}</span>`:`<label class="field"><input id="fw-${ex.id}-${i}" inputmode="decimal" data-fw="${ex.id}:${i}" value="${esc(r.w)}" aria-label="${esc(f.name)}, ${esc(ex.name)}, weight set ${i+1}"><span>${ex.perHand?"kg/hand":ex.assist?"kg help":"kg"}</span></label>`}
+    <label class="field"><input id="fr-${ex.id}-${i}" inputmode="numeric" data-fr="${ex.id}:${i}" value="${esc(r.r)}" aria-label="${esc(f.name)}, ${esc(ex.name)}, ${tm?"seconds":"reps"} set ${i+1}"><span>${tm?"s":"reps"}</span></label>
+    <button class="tick ${r.done?"on":""}" data-act="fcheck:${ex.id}:${i}" aria-label="${esc(f.name)}, ${esc(ex.name)}, set ${i+1} done">${r.done?CHECK:""}</button>`).join("")}</div></div>`}).join("")}
+function friendCheck(id,i){const f=active&&active.friend,rows=f&&f.sets[id],r=rows&&rows[i],ex=(aw().exercises||[]).find(e=>e.id===id);if(!r||!ex)return;
+  if(!r.done){const bad=!ex.bw&&isNaN(parseFloat(String(r.w).replace(",",".")))?"fw":!((parseInt(r.r)||0)>0)?"fr":null;if(bad){toast(bad==="fw"?`Fill in ${f.name}'s weight first`:"Fill in the reps first");const el=document.getElementById(bad+"-"+id+"-"+i);if(el){el.focus();el.closest(".field").classList.add("miss")}return}}
+  r.done=!r.done;r.at=r.done?Date.now():null;if(r.done)rows.forEach((q,j)=>{if(j>i&&!q.done&&q.w==="")q.w=r.w});persist(true);friendSave(null);render()}
+/* elke tik meteen bewaard; ook als de atleet zelf nog bezig is */
+function friendSave(doc){const f=active&&active.friend;if(!f||f.mode!=="here"||preview)return;const w=aw();if(!w)return;const sets=[];
+  w.exercises.forEach(ex=>(f.sets[ex.id]||[]).forEach((r,i)=>{if(r.done)sets.push(Object.assign({ex:ex.id,name:ex.name,lift:ex.lift||null,set:i+1,w:ex.bw?0:num(r.w),r:parseInt(r.r)||0,done:true},ex.bw?{bw:true}:{},ex.assist?{assist:true}:{},!ex.bw&&num(r.w)===0?{w0:true}:{},isTimed(ex)?{timed:true}:{}))}));
+  const ref=db.collection("friendlog").doc(f.id+"__s"+active.startedAt);if(!sets.length){if(palLog.some(s=>s.id===f.id+"__s"+active.startedAt))ref.delete().catch(()=>{});return}
+  const last=Math.max(...Object.values(f.sets).flat().map(r=>r.at||0));
+  ref.set({friend:f.id,friendName:f.name,host:true,workout:active.key,workoutName:w.name,block:live.block||null,startedAt:active.startedAt,finishedAt:doc?doc.finishedAt:last||Date.now(),durationMin:null,lastSetSec:null,sets,volume:Math.round(volumeOf(sets)),prs:[]}).catch(()=>{})}
 function summaryHTML(){
   const s=summary;const cmp=s.cmp;const pt=s.pet&&petById(s.pet.id);
   return `<section class="card summary"><div class="eyebrow">Workout done${s.preview?" · preview":""}</div><h2>Great job, ${esc(NICK)}! 🎉</h2>
@@ -1704,6 +1789,7 @@ function renderWorkout(m){
   const doneCount=Object.values(active.sets).flat().filter(x=>x.done).length;
   const total=exIn(w).reduce((a,e)=>a+((active.sets[e.id]||[]).length||e.sets),0);
   let html=`<section class="card hero"><div class="row between"><span><b>${doneCount}</b> of ${total} sets done</span>${sheetBadge()}<span class="muted small">${active.past?"filling in "+fmtDate(active.past):"started "+new Date(active.startedAt).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}</span></div><div class="bar"><span style="width:${Math.round(doneCount/Math.max(1,total)*100)}%"></span></div>${F.short&&(workouts()[active.key].exercises||[]).some(e=>e.short)?`<div class="row between"><span class="muted small">${active.short?"⚡ Short version · it still counts for your week":"Busy gym or no time?"}</span><button class="btn small quiet" data-act="short">${active.short?"Do the full workout":"⚡ Make it short"}</button></div>`:""}</section>`;
+  if(!active.past)html+=friendBar();
   if(idleLong()&&tickTimes().length)html+=`<section class="card note"><p><b>This workout has been open since ${fmtDate(lastTick())}, ${new Date(lastTick()).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}.</b> Already done? Tap Finish at the bottom, or leave it: the app saves it by itself. Still going? Just continue, the long break doesn't count.</p></section>`;
   const hist=bestsFrom(sessions);const base=workouts()[active.key].exercises||[];
   /* één oefening = kop + sets + knoppen; een superset zet twee oefeningen op één kaart, sets om en om */
@@ -1711,6 +1797,7 @@ function renderWorkout(m){
     const orig=ex.swapFor?base.find(e=>e.id===ex.swapFor):ex;const alts=F.swap&&orig&&Array.isArray(orig.alts)?orig.alts:[];
     return {ex,s:sg,rows,orig,alts,canSwap:alts.length&&!rows.some(r=>r.done),allDone:rows.length>0&&rows.every(r=>r.done),rec:hist[exKey(ex)]}};
   const head=(o,L)=>{const ex=o.ex,s=o.s,rows=o.rows,rec=o.rec;return `<div class="row between"><h3>${L?`<span class="ssl">${L}</span>`:""}${exName(ex)}</h3><span class="muted small">${esc(srLabel(ex))}${ex.perSide?" per side":""}</span></div>
+      ${friendPill(ex)}
       ${ex.swapFor?`<span class="pill warn" style="align-self:flex-start">Instead of ${esc(ex.origName||"")}</span>`:""}
       ${ex.extra?`<span class="pill lilac" style="align-self:flex-start">Extra · today only</span>`:""}
       ${ex.cue?`<p class="cue">${esc(ex.cue)}</p>`:""}
@@ -1729,11 +1816,11 @@ function renderWorkout(m){
     const O=g.map(info),done=O.every(o=>o.allDone),sg=O.length===1,o=O[0],ex=o.ex;
     if(sg)return `<section class="card ex ${done&&!compact()?"donecard":""}${fl(ex.id)?" flash":""}" id="ex-${esc(ex.id)}"${fl(ex.id)?` style="animation-delay:-${flashOf(ex.id)}ms"`:""}>${head(o)}
       <div class="sets"><span class="h">Set</span><span class="h">${ex.bw?"":"kg"}${ex.perHand?" / hand":ex.assist?" help":""}</span><span class="h">${isTimed(ex)?"Seconds":"Reps"}</span><span></span>
-      ${o.rows.map((r,i)=>setRow(o,i)).join("")}</div>${compact()?more(O):`${F.addSet?`<div class="row">${setBtns(o)}</div>`:""}${swapUI(o)}${ex.extra?"":keepHTML(ex)}${painHTML(ex)}${extraHTML(ex)}`}${compact()?nextBtn(g,done):""}</section>`;
+      ${o.rows.map((r,i)=>setRow(o,i)).join("")}</div>${friendSets([ex])}${compact()?more(O):`${F.addSet?`<div class="row">${setBtns(o)}</div>`:""}${swapUI(o)}${ex.extra?"":keepHTML(ex)}${painHTML(ex)}${extraHTML(ex)}`}${compact()?nextBtn(g,done):""}</section>`;
     const n=Math.max(...O.map(q=>q.rows.length)),AB=["A","B"];
     return `<section class="card ex ${done&&!compact()?"donecard":""}"><span class="pill lilac" style="align-self:flex-start">Superset · one set of each, then rest</span>
       ${O.map((q,k)=>`<div class="ssx${fl(q.ex.id)?" flash":""}" id="ex-${esc(q.ex.id)}"${fl(q.ex.id)?` style="animation-delay:-${flashOf(q.ex.id)}ms"`:""}>${head(q,AB[k])}</div>`).join("")}
-      <div class="sets">${Array.from({length:n},(_,i)=>`<span class="rnd">Round ${i+1}</span>${O.map((q,k)=>q.rows[i]?setRow(q,i,AB[k]):"").join("")}`).join("")}</div>
+      <div class="sets">${Array.from({length:n},(_,i)=>`<span class="rnd">Round ${i+1}</span>${O.map((q,k)=>q.rows[i]?setRow(q,i,AB[k]):"").join("")}`).join("")}</div>${friendSets(g)}
       ${compact()?more(O):O.map((q,k)=>`<div class="ssx"><div class="row"><span class="ssl" style="margin:0">${AB[k]}</span>${setBtns(q)}</div>${swapUI(q)}${q.ex.extra?"":keepHTML(q.ex)}${painHTML(q.ex)}${extraHTML(q.ex)}</div>`).join("")}${compact()?nextBtn(g,done):""}</section>`;
   };
   /* compact: knoppen achter ⋯, enkel de huidige oefening open */
@@ -1753,7 +1840,7 @@ function renderWorkout(m){
   if(F.addEx&&!finishing)html+=`<button class="btn quiet block" data-act="lib">+ Add exercise</button>`;
   if(finishing){
     html+=`<section class="card"><h3>How did it feel?</h3><div class="row">${["Easy","Good","Tough"].map(f=>`<button class="chip ${active.feel===f?"on":""}" data-act="feel:${f}">${f}</button>`).join("")}</div>
-    <textarea id="fnote" placeholder="Anything Paul should know? (optional)">${esc(active.note||"")}</textarea>
+    <textarea id="fnote" placeholder="${PROFILE.friend?"Note to yourself (optional)":"Anything Paul should know? (optional)"}">${esc(active.note||"")}</textarea>
     <div class="row"><button class="btn" data-act="save" ${saving||!doneCount?"disabled":""}>${saving?"Saving…":"Save workout"}</button><button class="btn quiet" data-act="unfinish">Keep training</button></div>
     <p class="muted small" style="margin:0">${!doneCount?"Tick at least one set first.":"Every set is kept the moment you tick it. Forget to tap Save? The app does it for you."}</p></section>`;
   }else{
@@ -1794,7 +1881,7 @@ function renderProgress(m){
   ${F.charts?chartsHTML():""}
   <section class="card"><h3>Personal records</h3>${recs2.length?`<div class="prwall">${recs2.slice(0,recAll?999:6).map(r=>`<div class="pr ${daysAgo(r.t)<7?"fresh":""}"><span class="muted small">${esc(r.name)}</span><b>${wr(r.w,r.r,r.tm)}</b><span class="muted small">${daysAgo(r.t)<7?"🏅 new this week":fmtDateY(r.t)}</span></div>`).join("")}</div>${recs2.length>6?`<button class="btn small quiet" style="align-self:flex-start" data-act="recall">${recAll?"Show less":`Show all ${recs2.length}`}</button>`:""}`:`<p class="muted small" style="margin:0">Your heaviest sets show up here after your first workout. Beat them to earn a 🏅.</p>`}</section>
   <section class="card"><div class="row between"><h3>Finished workouts</h3><span class="muted small">tap one to see your sets</span></div>${sessions.length?sessions.slice(0,histN).map(histItem).join("")+(sessions.length>histN?`<button class="btn small quiet" data-act="hmore" style="align-self:flex-start">Show more (${sessions.length-histN} older)</button>`:""):`<p class="muted small" style="margin:0">Nothing yet. Your first workout will show up here.</p>`}</section>
-  <section class="card"><div class="row between"><h3>${cont()?"Last 8 weeks":esc(live&&live.block||"This block")}</h3><span class="muted small">${cont()?"":blockSessions().length+" workouts"}</span></div>${blockMapHTML()}</section>`;
+  ${PROFILE.friend?"":`<section class="card"><div class="row between"><h3>${cont()?"Last 8 weeks":esc(live&&live.block||"This block")}</h3><span class="muted small">${cont()?"":blockSessions().length+" workouts"}</span></div>${blockMapHTML()}</section>`}`;
 }
 function histItem(s){
   const open=openSess===s.id;const sets=(s.sets||[]).filter(x=>x.done);const byEx=[];const ix={};
@@ -1824,6 +1911,7 @@ function setKeep(id,val){
 }
 function painHTML(ex){
   if(!F.pain)return "";
+  if(PROFILE.friend&&painFor===ex.id)return `<div class="card note" style="gap:8px"><b>Stop this exercise for today 🩹</b><p class="small">Skip it, or swap it for something that doesn't hurt. Sharp pain, or pain that stays? Have it checked by a doctor or a physio.</p><button class="btn small quiet" style="align-self:flex-start" data-act="pcancel">OK</button></div>`;
   if(painFor!==ex.id)return `<button class="btn small quiet" style="align-self:flex-start" data-act="pain:${esc(ex.id)}">🩹 Something hurts?</button>`;
   const parts=["Knee","Lower back","Hip","Shoulder","Elbow","Wrist","Neck","Other"];
   return `<div class="card note" style="gap:8px"><b>What hurts? 🩹</b>
@@ -2025,7 +2113,8 @@ function fmtW(w){return w===""||w==null||isNaN(+w)?"":fmtKg(+w)}
 function floorW(ex,w){return Math.max(num(ex&&ex.min)||0,w)}
 function startWorkout(key,short,past){
   const w=workouts()[key];if(!w||active)return;summary=null;swapOpen=null;moreOpen=null;pastOpen=false;
-  active={key,startedAt:Date.now(),sets:{},feel:null,note:"",bonus:null,short:!!short,swap:{}};if(past)active.past=past;
+  const bd=!past&&F.friends&&!preview?buddy:null;
+  active={key,startedAt:Date.now(),sets:{},feel:null,note:"",bonus:null,short:!!short,swap:{}};if(past)active.past=past;if(bd){active.friend={id:bd.id,name:bd.name,mode:bd.mode,link:bd.link||null,sets:{}};if(bd.mode==="link"&&bd.key!==key)invite(bd.id,bd.name,key,true)}
   mainEx(aw()).forEach(ex=>{active.sets[ex.id]=newRows(ex)});
   chosen=null;finishing=false;confirmDiscard=false;view="workout";persist(true);render();scrollTo(0,0);
 }
@@ -2110,12 +2199,13 @@ async function saveWorkout(){
   const badgesBefore=badges().filter(b=>b.got).map(b=>b.name);
   const finish=(saved)=>{
     const after=saved?badges():(()=>{const keep=sessions;sessions=[doc].concat(sessions).sort((a,b)=>b.finishedAt-a.finishedAt);const b=badges();sessions=keep;return b})();
+    if(saved)friendSave(doc);
     const newBadges=after.filter(b=>b.got&&!badgesBefore.includes(b.name));
     const n=sessions.length+(saved?0:1);const rw=openRewards().map(r=>({r,st:{left:Math.max(0,r.target-n)}})).find(x=>x.st.left>0);
     const nb=after.find(b=>!b.got&&!b.unit);
     const next=rw?`${rw.st.left} more workout${rw.st.left===1?"":"s"} until your reward from Paul 🎁`:nb?`${Math.max(1,nb.p[1]-nb.p[0])} more to unlock “${nb.name}” ${nb.icon}`:"";
     summary={snap,id:"s"+active.startedAt,when:now,feel:doc.feel,volume,prs,newBadges,next,preview:!saved,sec:lastSetSec,report,pet,cmp:cmp&&cmp.t,en:en&&en.t};
-    stopRest();active=null;persist(true);finishing=false;view="home";
+    stopRest();active=null;setBuddy(null);persist(true);finishing=false;view="home";
     if(prs.length||newBadges.length)setTimeout(confetti,150);
   };
   if(preview){finish(false);render();scrollTo(0,0);return}
@@ -2162,6 +2252,13 @@ document.addEventListener("click",e=>{
   else if(a==="start"||a==="startshort"){if(canWrite===false&&!preview){toast("Ask Paul for edit access first");return}startWorkout(x,a==="startshort")}
   else if(a==="short"){if(!active)return;active.short=!active.short;syncRows();persist(true);render();toast(active.short?"Short version: the essentials only ⚡":"Full workout it is 💪")}
   else if(a==="gonext"){const n=active&&sbarInfo();if(compact()&&n&&n.next){active.focus=groupOf(n.next.ex.id)[0].id;view="workout";render();goTo(active.focus);return}goTo(n&&n.next?n.next.ex.id:null)}
+  else if(a==="fropen"){frOpen=!frOpen;frPick=null;frName="";render();if(frOpen){const e=$("#frname");if(e&&!pals.length)e.focus()}}
+  else if(a==="frbar"){frBar=true;render()}
+  else if(a==="frpick"){frPick=frPick===x?null:x;frName="";render()}
+  else if(a==="frlink"||a==="frhere"){const w=frWho();if(!w){toast("Pick a name or type one first");return}if(a==="frhere")hereMode(w.id,w.name);else if(!frBusy)invite(w.id,w.name,x)}
+  else if(a==="frshare")shareLink();
+  else if(a==="froff"){const f=curFriend();if(!f)return;if(f.mode==="link")claude.friend({a:"friendEnd",fid:f.id}).catch(()=>{});if(active&&!active.past){delete active.friend;persist(true)}setBuddy(null);render()}
+  else if(a==="fcheck")friendCheck(x,+y);
   else if(a==="reopen")reopen();
   else if(a==="autofeel"){if(!summary||!summary.id)return;summary.feel=x;db.doc("sessions/"+summary.id).update({feel:x}).catch(()=>toast("Couldn't save. Try again."));render()}
   else if(a==="note"){noteOpen=!noteOpen;render()}
@@ -2206,7 +2303,7 @@ document.addEventListener("click",e=>{
   else if(a==="seen"){seenReact=+x;if(!preview)try{localStorage.setItem(LS_SEEN,String(seenReact))}catch(e){}render()}
   else if(a==="discard"){confirmDiscard=true;render()}
   else if(a==="discard-no"){confirmDiscard=false;render()}
-  else if(a==="discard-now"){stopRest();active=null;persist(true);confirmDiscard=false;finishing=false;view="home";render()}
+  else if(a==="discard-now"){stopRest();friendSave(null);active=null;setBuddy(null);persist(true);confirmDiscard=false;finishing=false;view="home";render()}
   else if(a==="open"){openSess=openSess===x?null:x;render()}
   else if(a==="hmore"){histN+=30;render()}
   else if(a==="remoji"){const s=sessions.find(q=>q.id===x);const rd=reactDraft[x]||(reactDraft[x]={emoji:s&&s.reaction&&s.reaction.emoji||"",text:s&&s.reaction&&s.reaction.text||""});rd.emoji=rd.emoji===y?"":y;render()}
@@ -2226,6 +2323,8 @@ document.addEventListener("input",e=>{
   if(t.dataset.w||t.dataset.r){const [ex,i]=(t.dataset.w||t.dataset.r).split(":");const r=active&&active.sets[ex]&&active.sets[ex][+i];if(r){r[t.dataset.w?"w":"r"]=t.value;const mf=t.closest(".field.miss");if(mf)mf.classList.remove("miss");
     if(t.dataset.w&&+i===0){const eo=(aw()&&aw().exercises||[]).find(q=>q.id===ex);if(eo&&eo.isTop)followTop(eo).forEach(j=>{const el=document.getElementById("w-"+ex+"-"+j);if(el)el.value=active.sets[ex][j].w})}
     persist()}}
+  else if(t.dataset.fw||t.dataset.fr){const [ex,i]=(t.dataset.fw||t.dataset.fr).split(":"),f=active&&active.friend,r=f&&f.sets[ex]&&f.sets[ex][+i];if(r){r[t.dataset.fw?"w":"r"]=t.value;const mf=t.closest(".field.miss");if(mf)mf.classList.remove("miss");persist()}}
+  else if(t.id==="frname"){frName=t.value;if(frPick){frPick=null;document.querySelectorAll('[data-act^="frpick:"]').forEach(e=>e.classList.remove("on"))}}
   else if(t.id==="fnote"&&active){active.note=t.value;persist()}
   else if(t.id==="pnote")painDraft.note=t.value;
   else if(t.id==="fbtext"){fbDraft.text=t.value;const btn=document.querySelector('[data-act="fbsend"]');if(btn)btn.disabled=!t.value.trim()}
