@@ -63,20 +63,14 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 "use strict";
 const API = "https://script.google.com/macros/s/AKfycby2JmyaEGN2PtbBTV1GFkx1Zi-hUVtxVBWQR0G8i7q1F1g4T_OTGm_BjdAUFVTGRaQSKg/exec";
 const APP = new URL("../", location.href).href;
-// Schakelaars: één lijst voor alle atleten. Nieuwe functie = hier een regel bij (standaard uit).
+// Schakelaars per atleet. Al het andere staat vast voor iedereen (FIXED in de app, keuze Paul 23/12/2026).
 // [sleutel, Nederlands, standaard, Engels]
 const FEATURES = [
-  ["pets", "Diertjes als beloning (training af, record)", true, "Pets as a reward (workout done, record)"], ["rewards", "Beloningen en mysteriecadeau", true, "Rewards and mystery gift"], ["badges", "Badges", true, "Badges"],
-  ["streak", "Weekreeks", true, "Weekly streak"], ["confetti", "Confetti bij records", true, "Confetti on records"], ["reactions", "Jouw reacties tonen", true, "Show your reactions"],
-  ["restTimer", "Rusttimer", true, "Rest timer"], ["sheet", "Leesbare tabs in de sheet", true, "Readable tabs in the sheet"], ["bonus", "Bonusoefening naar keuze", false, "Bonus exercise of choice"],
-  ["pain", "Pijn melden", false, "Report pain"], ["feedback", "Feedbackknop", false, "Feedback button"], ["charts", "Progressiegrafieken", false, "Progress charts"],
-  ["addSet", "Sets toevoegen", false, "Add sets"], ["rir", "Reps over ingeven (past volgende set aan)", false, "Enter reps left (adjusts the next set)"], ["warmup", "Opwarmsets", false, "Warm-up sets"], ["sessionBar", "Sessietimer bovenaan", true, "Session timer at the top"],
-  ["swap", "Oefening wisselen (toestel bezet)", false, "Swap exercise (machine taken)"], ["short", "Korte sessie (~20 min)", false, "Short session (~20 min)"], ["hardest", "Zwaarste deel van de lift aanduiden", false, "Mark the hardest part of the lift"],
-  ["muscles", "Spierkaart per oefening", false, "Muscle card per exercise"], ["report", "Vergelijking met vorige keer na de training", false, "Comparison with last time after the workout"],
-  ["game", "Minigame tijdens de rust (Murdoku)", false, "Mini-game during rest (Murdoku)"],
+  ["addEx", "Zelf oefeningen toevoegen tijdens de training", true, "Add exercises during the workout"],
   ["keep", "Per oefening: houden of schrappen", false, "Per exercise: keep or drop"],
-  ["figs", "Stickman-tekening per oefening", true, "Stickman drawing per exercise"],
-  ["addEx", "Zelf oefeningen toevoegen tijdens de training", true, "Add exercises during the workout"]
+  ["game", "Minigame tijdens de rust (Murdoku)", false, "Mini-game during rest (Murdoku)"],
+  ["rewards", "Beloningen en mysteriecadeau", true, "Rewards and mystery gift"],
+  ["pets", "Diertjes als beloning (training af, record)", true, "Pets as a reward (workout done, record)"]
 ];
 // Statussen worden in het Nederlands bewaard (de app van de atleet vertaalt ze); enkel het label wisselt.
 const STATUS = [["Gelezen", "Read"], ["Aangepast", "Done"], ["Komt eraan", "Coming soon"], ["Niet aangepast", "Not changed"], ["Niets mee doen", "Won't do"]];
