@@ -79,7 +79,9 @@ main{display:flex;flex-direction:column;gap:14px;padding-top:4px}
 .exlist li .exname{color:var(--ink)}
 .modal{position:fixed;inset:0;z-index:60;background:rgba(40,10,30,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .modal[hidden]{display:none}
-.sheetc{background:var(--surface);color:var(--ink);border-radius:22px;max-width:460px;width:100%;max-height:86vh;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.sheetc{background:var(--surface);color:var(--ink);border-radius:22px;max-width:460px;width:100%;max-height:86vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:18px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+@supports(height:100dvh){.sheetc{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+.sheeth{position:sticky;top:-18px;z-index:3;background:var(--surface);display:flex;align-items:center;gap:12px;margin:-18px -18px 0;padding:14px 18px 10px;border-bottom:1px solid var(--line);border-radius:22px 22px 0 0}.sheeth h2{flex:1;min-width:0}.sheeth .btn{flex:none;min-height:40px}
 .sheetc h2{margin:0}.sheetc p{margin:0}
 .bodyfig{display:flex;gap:8px;justify-content:center}.bodyfig figure{margin:0;width:46%;max-width:160px;text-align:center}.bodyfig svg{width:100%;height:auto;display:block}
 .bodyfig .b{fill:var(--soft)}.bodyfig .m0,.bodyfig .m1,.bodyfig .m2{stroke:var(--soft);stroke-width:1.6;stroke-linejoin:round}.bodyfig .m0{fill:var(--line);fill:color-mix(in srgb,var(--ink) 11%,var(--soft))}.bodyfig .hr{fill:var(--muted);fill:color-mix(in srgb,var(--ink) 38%,var(--soft))}.bodyfig .m1{fill:var(--accent)}.bodyfig .m2{fill:var(--lilac);fill:color-mix(in srgb,var(--accent) 48%,var(--soft))}
@@ -1708,7 +1710,7 @@ function showLib(){
   const l=libList(),z=ZONES.filter(q=>l.some(e=>zoneOf(e)===q[0]));if(libZone!=="all"&&!z.some(q=>q[0]===libZone))libZone="all";
   const item=e=>{const m=musFor(e);return `<div class="libi"><button class="libf" data-act="mus:${esc(e.id)}" aria-label="${esc(e.name)}: how it works">${figSVG(figOf(e),{ghost:1})}</button><div><b>${esc(e.name)}</b><span class="muted small">${m?m.p.map(k=>MUSN[k]?MUSN[k][0].split(" · ")[0]:"").filter(Boolean).join(", "):""}</span></div><button class="btn small" data-act="exadd:${esc(e.id)}" aria-label="Add ${esc(e.name)}">Add</button></div>`};
   const el=$("#lib"),sc=el.querySelector(".sheetc"),keep=sc&&!el.hidden?sc.dataset.z===libZone?sc.scrollTop:0:0;
-  el.innerHTML=`<div class="sheetc" data-z="${libZone}"><div class="row between libh" style="flex-wrap:nowrap"><h2>Add an exercise</h2><button class="btn small quiet" data-act="lib-x">Close</button></div>
+  el.innerHTML=`<div class="sheetc" data-z="${libZone}"><div class="sheeth"><button class="btn small quiet" data-act="lib-x">← Back</button><h2>Add an exercise</h2></div>
     <p class="muted small">Tap a drawing to see how it works. It counts for today only.</p>
     <div class="row">${[["all","All"]].concat(z).map(([k,n])=>`<button class="chip ${libZone===k?"on":""}" data-act="libz:${k}">${n}</button>`).join("")}</div>
     ${z.filter(q=>libZone==="all"||q[0]===libZone).map(([k,n])=>`<div class="eyebrow">${n}</div>${l.filter(e=>zoneOf(e)===k).map(item).join("")}`).join("")}</div>`;
@@ -1764,13 +1766,13 @@ function bodySVG(side,m){const BODY=BODIES[PROFILE.body==='m'?'m':'f'],hair=BODY
 function showMus(id){
   const ex=exByKey()[id]||(active&&aw()&&aw().exercises.find(e=>e.id===id));const m=F.muscles||String(id).startsWith("lib-")?musFor(ex):null,fg=F.figs||$("#lib").hidden===false?figOf(ex):null;if(!m&&!hasInfo(ex)&&!fg)return;
   const line=(k,sec)=>MUSN[k]?`<div><i class="${sec?"s":""}"></i><span><b>${esc(MUSN[k][0])}</b>${sec?' <span class="muted small">helps</span>':""}<br><span class="small">${esc(MUSN[k][1])}</span></span></div>`:"";
-  const el=$("#mus");el.innerHTML=`<div class="sheetc"><div class="row between" style="flex-wrap:nowrap"><h2>${esc(ex.name)}</h2><button class="btn small quiet" data-act="mus-x" aria-label="Close">Close</button></div>
+  const el=$("#mus");el.innerHTML=`<div class="sheetc"><div class="sheeth"><button class="btn small quiet" data-act="mus-x">← Back</button><h2>${esc(ex.name)}</h2></div>
     ${fg?`<div><div class="figbig">${figSVG(fg,{anim:1,label:ex.name+", moving drawing"})}</div><div class="figpair"><figure>${figSVG(fg,{t:0,noar:1})}<span class="small">1 · Start</span></figure><figure>${figSVG(fg,{t:1})}<span class="small">2 · End</span></figure></div><p class="muted small" style="margin-top:6px">${esc(FIG[fg].note||"The pink arrow shows where the effort is.")}</p></div>`:""}
     ${ex.goal?`<div class="eyebrow">Why you do it</div><p>${esc(ex.goal)}</p>`:m&&m.why?`<p>${esc(m.why)}</p>`:""}
     ${Array.isArray(ex.how)&&ex.how.length?`<div class="eyebrow">How to do it</div><ol class="howl">${ex.how.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>`:""}
     ${m?`<div class="bodyfig">${bodySVG("front",m)}${bodySVG("back",m)}</div>
     <div class="eyebrow">What it does for you</div><div class="musl">${m.p.map(k=>line(k,false)).join("")}${(m.s||[]).map(k=>line(k,true)).join("")}</div>`:""}
-    ${ex.cue&&!(Array.isArray(ex.how)&&ex.how.length)?`<p class="muted small">Tip: ${esc(ex.cue)}</p>`:""}</div>`;el.hidden=false;
+    ${ex.cue&&!(Array.isArray(ex.how)&&ex.how.length)?`<p class="muted small">Tip: ${esc(ex.cue)}</p>`:""}</div>`;el.hidden=false;el.querySelector(".sheetc").scrollTop=0;
 }
 function hardParts(ex){if(Array.isArray(ex.hard))return ex.hard;const k=ex.lift||MUSA[ex.id]||ex.id;return {squat:["Bottom","Middle","Top"],deadlift:["Off the floor","At the knee","Lockout"],bench:["Off the chest","Middle","Lockout"],chestpress:["Start","Middle","End"]}[k]||(ex.isTop?["Start","Middle","End"]:null)}
 /* zelfde bewaarde waarden als vroeger, enkel tekening en gewone woorden erbij */
