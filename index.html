@@ -240,6 +240,13 @@ body.resting{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .seg{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px}.seg .tab{padding:9px 4px}
 input[type=date]{font:600 16px var(--body);color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
 textarea,select,.rinput{font-size:16px}
+/* één balk tijdens de training: tijd, volgende set en rust samen */
+body.training .tabs{display:none}body.training header{position:static}
+.rest{border-radius:18px;padding:8px 10px 8px 14px;align-items:center}.rest .bm{appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;flex:1;min-width:0;padding:2px 0;display:flex;flex-direction:column;cursor:pointer;min-height:42px;justify-content:center;border-radius:0}
+.rest .bm .rt{flex:none;font-size:18px;font-weight:700;line-height:1.25}.rest .bm .rt small{font-size:13px;font-weight:500;opacity:.75;margin-left:8px}.rest .bm .nx{font-size:13px;font-weight:500;line-height:1.3;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.rest.over .bm .nx{color:#fff}:root[data-theme="dark"] .rest.over .bm .nx{color:#10241b}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rest.over .bm .nx{color:#10241b}}
+body.training .rest{bottom:calc(10px + env(safe-area-inset-bottom,0px))}body.training{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}body.training .pet{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.prog{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);font-weight:600}.prog .bar{flex:1;height:8px}
 /* vriend mee */
 .hero .btn.quiet,.hero .swapbox{background:var(--surface)}.hero .swapbox .btn.quiet{background:var(--soft)}
 .fr{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}.fr .sets .n{color:var(--lilac-ink)}.frl{font:600 14px var(--body);color:var(--lilac-ink)}
@@ -1234,10 +1241,9 @@ function renderHeader(){
   const h=$("#hdr");let toggle="";
   if(isOwner)toggle=mode==="coach"?`<button class="btn small quiet" data-act="as-athlete">Bekijk als ${esc(ATHLETE)}</button>`:`<button class="btn small ghost" data-act="as-coach">Terug naar coach</button>`;
   if(mode==="coach")h.innerHTML=`<div class="who"><div class="eyebrow">Coach · ${esc(live&&live.block||"")}</div><h1>${esc(ATHLETE)}</h1></div>${toggle}`;
-  else h.innerHTML=`<div class="who"><div class="eyebrow">${preview?"Preview · nothing is saved · ":""}${esc(PROFILE.friend?"Training with "+PROFILE.host:live&&live.block||"Your plan")}</div><h1>${view==="feedback"?"Feedback":active&&view==="workout"?esc((aw()||{}).name||"Workout"):view==="progress"?esc(NICK)+"'s progress":NICK?HELLOS[Math.floor(Date.now()/864e5)%HELLOS.length]:"Training"}</h1></div>${F.feedback&&NICK&&view!=="feedback"?`<button class="btn small quiet" data-act="tab:feedback" aria-label="Feedback">💬</button>`:""}${toggle}`;
-  const bar=mode!=="coach"&&active&&!active.past&&aw()&&(F.sessionBar||view!=="workout");
-  h.classList.toggle("withbar",!!bar);
-  if(bar)h.insertAdjacentHTML("beforeend",`<button class="sbar" id="sbar" data-act="gonext">${sbarHTML()}${view!=="workout"?'<span class="back">← Back to workout</span>':""}</button>`);
+  else h.innerHTML=`<div class="who"><div class="eyebrow">${preview?"Preview · nothing is saved · ":""}${esc(PROFILE.friend?"Training with "+PROFILE.host:live&&live.block||"Your plan")}</div><h1>${view==="feedback"?"Feedback":active&&view==="workout"?esc((aw()||{}).name||"Workout"):view==="progress"?esc(NICK)+"'s progress":NICK?HELLOS[Math.floor(Date.now()/864e5)%HELLOS.length]:"Training"}</h1></div>${active&&view==="workout"?`<button class="btn small quiet" data-act="menu" aria-label="Menu">☰ Menu</button>`:F.feedback&&NICK&&view!=="feedback"?`<button class="btn small quiet" data-act="tab:feedback" aria-label="Feedback">💬</button>`:""}${toggle}`;
+  document.body.classList.toggle("training",mode!=="coach"&&!!active&&view==="workout");
+  barRender();
 }
 /* sessiebalk bovenaan: totale tijd bezig, volgende set, geschat einde (op het eigen tempo van deze sessie) */
 function sbarInfo(){
@@ -1248,18 +1254,28 @@ function sbarInfo(){
   let f=1;if(doneN>=3)f=Math.min(1.8,Math.max(0.6,gapSum(tickTimes(),active.startedAt)/doneDef));
   return {next,end:next?Date.now()+remSec*f*1000:null};
 }
-function sbarHTML(){
-  const i=sbarInfo();if(!i)return "";
-  const el=`<span class="t" id="sbarT">${sbarT()}</span>`;
-  if(!i.next)return `${el}<span class="nx">All sets done · finish below</span>`;
-  const {ex,i:k,r,n}=i.next,kg=ex.bw?esc(ru(String(r.r||ex.reps),isTimed(ex))):r.w!=null&&r.w!==""?`${esc(String(r.w))} kg × ${esc(String(r.r||ex.reps))}`:"";
-  return `${el}<span class="nx">Next: ${esc(ex.name)} · set ${k+1}/${n}${kg?" · "+kg:""}</span><span class="end">Ends ~${new Date(i.end).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}</span>`;
+/* de ene balk onderaan. Toestand: idle (klok), rest, over (rust om), hold (plank) */
+function barNext(){const i=sbarInfo();if(!i)return {t:"",end:""};if(!i.next)return {t:"All sets done. Finish below",end:""};
+  const {ex,i:k,r,n}=i.next,kg=ex.bw?ru(String(r.r||ex.reps),isTimed(ex)):r.w!=null&&r.w!==""?`${r.w} kg × ${r.r||ex.reps}`:"";
+  return {t:`Next: ${ex.name} · set ${k+1}/${n}${kg?" · "+kg:""}`,s:`${kg?kg+" · ":""}${ex.name}`,end:new Date(i.end).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}}
+function barRender(){
+  const el=$("#rest");if(!el)return;const on=mode!=="coach"&&active&&!active.past&&aw();
+  if(!on){el.hidden=true;el.dataset.s="";document.body.classList.remove("resting");return}
+  const now=Date.now(),s=HOLD?"hold":restEnd&&restEnd-now>-180000?(restEnd>now?"rest":"over"):"idle",away=view!=="workout",n=barNext();
+  el.hidden=false;el.dataset.s=s;el.classList.toggle("over",s==="over"||s==="hold"&&HOLD.ph==="hold");document.body.classList.add("resting");
+  const sub=away?"← Back to workout":s==="hold"?"Stay strong":s==="rest"&&n.s||n.t;
+  const main=`<button class="bm" data-act="${s==="hold"&&!away?"nop":"gonext"}"><span class="rt" ${s==="idle"?'id="sbarT"':'role="timer"'}></span><span class="nx">${esc(sub)}</span></button>`;
+  const btns=s==="rest"?`<button class="adj" data-act="rest-adj:-15" aria-label="15 seconds less rest">−15</button><button class="adj" data-act="rest-adj:15" aria-label="15 seconds more rest">+15</button>${F.game&&!mkOpen?'<button data-act="game-open" class="gm-play" aria-label="Play a game">🔎</button>':""}<button data-act="rest-skip">Skip</button>`:s==="over"?`<button data-act="rest-skip">OK</button>`:s==="hold"?`<button data-act="hold-stop">Stop</button>`:n.end?`<span class="small" style="opacity:.8;padding-right:6px">Ends ~${n.end}</span>`:"";
+  const h=main+btns;if(el._h!==h){el._h=h;el.innerHTML=h}
+  barTime();
 }
-setInterval(()=>{const t=document.getElementById("sbarT");if(t&&active)t.textContent=sbarT()},1000);
+function barTime(){const t=document.querySelector("#rest .rt");if(!t||!active)return;const s=$("#rest").dataset.s,left=Math.ceil((restEnd-Date.now())/1000);
+  const x=s==="rest"?`Rest ${mmss(Math.max(0,left))}`:s==="over"?`Go! +${mmss(Math.max(0,-left))}`:s==="hold"&&HOLD?holdText():sbarT();if(t.textContent!==x)t.textContent=x}
+setInterval(()=>{if(active)barTime()},1000);
 function sbarT(){return idleLong()?"⏸ "+fmtDur(activeSec()):fmtDur(activeSec())}
 function renderTabs(){
   const unlocked=openRewards().filter(r=>rewardState(r).unlocked).length;
-  const tabs=mode==="coach"?[["overzicht","Overzicht"],["sessies","Sessies"],["programma","Programma"],["beloningen","Beloningen"]]:active?[["workout","Workout"],["home","Overview"],["progress","Progress"]]:[["home","Today"],["progress","Progress"]];
+  const tabs=mode==="coach"?[["overzicht","Overzicht"],["sessies","Sessies"],["programma","Programma"],["beloningen","Beloningen"]]:[["home",active?"Overview":"Today"],["progress","Progress"]];
   const cur=mode==="athlete"&&view==="workout"&&!active?"home":view;
   $("#tabsIn").innerHTML=tabs.map(([k,l])=>{let badge="";
     if(k==="programma"&&draft&&draft.status==="pending")badge=' <span class="pill warn">1</span>';
@@ -1368,7 +1384,7 @@ function friendHTML(key){
     <span class="muted small">Same workout, own weights. They can't see yours.</span></div>`;
 }
 function friendBar(){if(!F.friends||preview)return "";const f=active.friend;
-  if(!f)return frOpen?`<section class="card">${friendHTML(active.key)}</section>`:`<div class="row">${friendHTML(active.key)}</div>`;
+  if(!f)return frOpen?`<section class="card">${friendHTML(active.key)}</section>`:"";
   if((f.mode==="here"||frStat&&frStat.opened)&&!frBar)return `<button class="noteline" data-act="frbar"><span>👋 ${esc(f.name)} is joining${frStat&&frStat.finished?" · finished 🎉":""}</span><span>▸</span></button>`;
   return `<section class="card">${friendHTML(active.key)}</section>`}
 let frBar=false;
@@ -1735,7 +1751,7 @@ function unkeepExtra(id){
 /* naar een oefening scrollen en ze even laten oplichten */
 function goTo(id){
   if(view!=="workout"){view="workout";render()}const el=id?document.getElementById("ex-"+id):document.querySelector('[data-act="finish"],[data-act="save"]');if(!el)return;
-  const smooth=!matchMedia("(prefers-reduced-motion: reduce)").matches;scrollTo({top:Math.max(0,el.getBoundingClientRect().top+scrollY-$("#hdr").offsetHeight-14),behavior:smooth?"smooth":"auto"});
+  const smooth=!matchMedia("(prefers-reduced-motion: reduce)").matches;scrollTo({top:Math.max(0,el.getBoundingClientRect().top+scrollY-14),behavior:smooth?"smooth":"auto"});
   flashId=id;flashAt=Date.now();el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");el.style.animationDelay="0s";setTimeout(()=>{if(Date.now()-flashAt>=1700)document.querySelectorAll(".flash").forEach(x=>x.classList.remove("flash"))},1800);
 }
 let flashId=null,flashAt=0; /* het scherm kan intussen hertekend worden: dan loopt het oplichten gewoon door */
@@ -1791,7 +1807,7 @@ function renderWorkout(m){
   if(!w){m.innerHTML=`<div class="card empty"><h2>This workout changed</h2><button class="btn" data-act="discard-now">Back to today</button></div>`;return}
   const doneCount=Object.values(active.sets).flat().filter(x=>x.done).length;
   const total=exIn(w).reduce((a,e)=>a+((active.sets[e.id]||[]).length||e.sets),0);
-  let html=`<section class="card hero"><div class="row between"><span><b>${doneCount}</b> of ${total} sets done</span>${sheetBadge()}<span class="muted small">${active.past?"filling in "+fmtDate(active.past):"started "+new Date(active.startedAt).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}</span></div><div class="bar"><span style="width:${Math.round(doneCount/Math.max(1,total)*100)}%"></span></div>${F.short&&(workouts()[active.key].exercises||[]).some(e=>e.short)?`<div class="row between"><span class="muted small">${active.short?"⚡ Short version · it still counts for your week":"Busy gym or no time?"}</span><button class="btn small quiet" data-act="short">${active.short?"Do the full workout":"⚡ Make it short"}</button></div>`:""}</section>`;
+  let html=`<div class="prog"><span>${doneCount} of ${total} sets</span><div class="bar"><span style="width:${Math.round(doneCount/Math.max(1,total)*100)}%"></span></div>${active.past?`<span>${fmtDate(active.past)}</span>`:active.short?"<span>⚡ Short</span>":""}${sheet.err?sheetBadge():""}</div>`;
   if(!active.past)html+=friendBar();
   if(idleLong()&&tickTimes().length)html+=`<section class="card note"><p><b>This workout has been open since ${fmtDate(lastTick())}, ${new Date(lastTick()).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}.</b> Already done? Tap Finish at the bottom, or leave it: the app saves it by itself. Still going? Just continue, the long break doesn't count.</p></section>`;
   const hist=bestsFrom(sessions);const base=workouts()[active.key].exercises||[];
@@ -1799,14 +1815,14 @@ function renderWorkout(m){
   const info=ex=>{const sg=suggest(ex);if(!active.sets[ex.id]){active.sets[ex.id]=newRows(ex);persist()}const rows=active.sets[ex.id];
     const orig=ex.swapFor?base.find(e=>e.id===ex.swapFor):ex;const alts=F.swap&&orig&&Array.isArray(orig.alts)?orig.alts:[];
     return {ex,s:sg,rows,orig,alts,canSwap:alts.length&&!rows.some(r=>r.done),allDone:rows.length>0&&rows.every(r=>r.done),rec:hist[exKey(ex)]}};
-  const head=(o,L)=>{const ex=o.ex,s=o.s,rows=o.rows,rec=o.rec;return `<div class="row between"><h3>${L?`<span class="ssl">${L}</span>`:""}${exName(ex)}</h3><span class="muted small">${esc(srLabel(ex))}${ex.perSide?" per side":""}</span></div>
+  const head=(o,L,busy)=>{const ex=o.ex,s=o.s,rows=o.rows,rec=o.rec;return `<div class="row between"><h3>${L?`<span class="ssl">${L}</span>`:""}${exName(ex)}</h3><span class="muted small">${esc(srLabel(ex))}${ex.perSide?" per side":""}</span></div>
       ${friendPill(ex)}
       ${ex.swapFor?`<span class="pill warn" style="align-self:flex-start">Instead of ${esc(ex.origName||"")}</span>`:""}
       ${ex.extra?`<span class="pill lilac" style="align-self:flex-start">Extra · today only</span>`:""}
-      ${ex.cue?`<p class="cue">${esc(ex.cue)}</p>`:""}
+      ${busy?"":`${ex.cue?`<p class="cue">${esc(ex.cue)}</p>`:""}
       <div class="sug">${sugText(ex,s)}${rec?` <span class="muted">Record: ${wr(rec.w,rec.r,rec.tm)}</span>`:""}</div>
       ${ex.warmup?`<p class="cue">Warm-up: ${esc(ex.warmup)}</p>`:""}
-      ${hasWarm(w,ex)?(()=>{const ws=active.warm&&active.warm[ex.id]||warmSets(rows[0]&&rows[0].w,ex);return ws.length?`<div class="warm"><span class="muted small">Warm-up · doesn't count</span><div class="row">${ws.map((x,j)=>`<button class="chip ${x.done?"on":""}" data-act="warm:${ex.id}:${j}">${x.w} × ${x.r}</button>`).join("")}</div></div>`:""})():""}`};
+      ${hasWarm(w,ex)?(()=>{const ws=active.warm&&active.warm[ex.id]||warmSets(rows[0]&&rows[0].w,ex);return ws.length?`<div class="warm"><span class="muted small">Warm-up · doesn't count</span><div class="row">${ws.map((x,j)=>`<button class="chip ${x.done?"on":""}" data-act="warm:${ex.id}:${j}">${x.w} × ${x.r}</button>`).join("")}</div></div>`:""})():""}`}`};
   const setRow=(o,i,L)=>{const ex=o.ex,rows=o.rows,r=rows[i],tm=isTimed(ex);const hp=F.hardest?hardParts(ex):null;const hardAt=ex.isTop?0:rows.length-1;
     return `<span class="n">${L?`<span class="ssl">${L}</span>`:r.pr&&r.done?"🏅":ex.isTop&&i===0?"★":i+1}</span>
         ${ex.bw?`<span class="bwc">${tm?(perSide(ex)?"each side":"hold"):"bodyweight"}</span>`:`<label class="field"><input id="w-${ex.id}-${i}" inputmode="decimal" data-w="${ex.id}:${i}" value="${esc(r.w)}" aria-label="${esc(ex.name)}, weight set ${i+1}">${L?`<span>${ex.perHand?"kg/hand":ex.assist?"kg help":"kg"}</span>`:""}</label>`}
@@ -1816,13 +1832,13 @@ function renderWorkout(m){
   const swapUI=o=>{const {ex,alts,orig}=o;return o.canSwap?(swapOpen===ex.id?`<div class="swapbox"><b class="small">Do this instead${groupsOf(w).some(g=>g.length>1&&g.includes(ex))?" of "+esc(ex.name):""}:</b><div class="row">${alts.filter(a=>a.id!==ex.id&&!w.exercises.some(e=>e.id===a.id)).map(a=>`<button class="chip" data-act="swap:${esc(orig.id)}:${esc(a.id)}">${esc(a.name)}</button>`).join("")}${ex.swapFor?`<button class="chip" data-act="swap:${esc(orig.id)}:-">Back to ${esc(orig.name)}</button>`:""}<button class="chip" data-act="swapopen:-">Cancel</button></div></div>`:`<button class="btn small quiet" style="align-self:flex-start" data-act="swapopen:${esc(ex.id)}">🔁 Taken? Swap exercise</button>`):""};
   const fl=id=>flashOf(id)!=null;
   const card=g=>{
-    const O=g.map(info),done=O.every(o=>o.allDone),sg=O.length===1,o=O[0],ex=o.ex;
-    if(sg)return `<section class="card ex ${done&&!compact()?"donecard":""}${fl(ex.id)?" flash":""}" id="ex-${esc(ex.id)}"${fl(ex.id)?` style="animation-delay:-${flashOf(ex.id)}ms"`:""}>${head(o)}
+    const O=g.map(info),done=O.every(o=>o.allDone),sg=O.length===1,o=O[0],ex=o.ex,busy=compact()&&O.some(q=>q.rows.some(x=>x.done));
+    if(sg)return `<section class="card ex ${done&&!compact()?"donecard":""}${fl(ex.id)?" flash":""}" id="ex-${esc(ex.id)}"${fl(ex.id)?` style="animation-delay:-${flashOf(ex.id)}ms"`:""}>${head(o,"",busy)}
       <div class="sets"><span class="h">Set</span><span class="h">${ex.bw?"":"kg"}${ex.perHand?" / hand":ex.assist?" help":""}</span><span class="h">${isTimed(ex)?"Seconds":"Reps"}</span><span></span>
       ${o.rows.map((r,i)=>setRow(o,i)).join("")}</div>${friendSets([ex])}${compact()?more(O):`${F.addSet?`<div class="row">${setBtns(o)}</div>`:""}${swapUI(o)}${ex.extra?"":keepHTML(ex)}${painHTML(ex)}${extraHTML(ex)}`}${compact()?nextBtn(g,done):""}</section>`;
     const n=Math.max(...O.map(q=>q.rows.length)),AB=["A","B"];
     return `<section class="card ex ${done&&!compact()?"donecard":""}"><span class="pill lilac" style="align-self:flex-start">Superset · one set of each, then rest</span>
-      ${O.map((q,k)=>`<div class="ssx${fl(q.ex.id)?" flash":""}" id="ex-${esc(q.ex.id)}"${fl(q.ex.id)?` style="animation-delay:-${flashOf(q.ex.id)}ms"`:""}>${head(q,AB[k])}</div>`).join("")}
+      ${O.map((q,k)=>`<div class="ssx${fl(q.ex.id)?" flash":""}" id="ex-${esc(q.ex.id)}"${fl(q.ex.id)?` style="animation-delay:-${flashOf(q.ex.id)}ms"`:""}>${head(q,AB[k],busy)}</div>`).join("")}
       <div class="sets">${Array.from({length:n},(_,i)=>`<span class="rnd">Round ${i+1}</span>${O.map((q,k)=>q.rows[i]?setRow(q,i,AB[k]):"").join("")}`).join("")}</div>${friendSets(g)}
       ${compact()?more(O):O.map((q,k)=>`<div class="ssx"><div class="row"><span class="ssl" style="margin:0">${AB[k]}</span>${setBtns(q)}</div>${swapUI(q)}${q.ex.extra?"":keepHTML(q.ex)}${painHTML(q.ex)}${extraHTML(q.ex)}</div>`).join("")}${compact()?nextBtn(g,done):""}</section>`;
   };
@@ -2127,31 +2143,27 @@ function audioOn(){try{if(navigator.audioSession)navigator.audioSession.type="am
 function beep(n,hz){if(sndOn&&AC)try{const t=AC.currentTime+.02;for(let i=0;i<(n||1);i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=hz||880;g.gain.setValueAtTime(.0001,t+i*.28);g.gain.exponentialRampToValueAtTime(.35,t+i*.28+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.28+.2);o.connect(g);g.connect(AC.destination);o.start(t+i*.28);o.stop(t+i*.28+.22)}}catch(e){}
   try{navigator.vibrate&&navigator.vibrate(n>1?[200,100,200]:120)}catch(e){}}
 const mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
-function restHide(){$("#rest").hidden=true;document.body.classList.remove("resting")}
-function restShow(over){const el=$("#rest");el.hidden=false;el.classList.toggle("over",!!over);document.body.classList.add("resting");return el}
-function stopRest(){clearInterval(restTimer);HOLD=null;restEnd=0;if(active)delete active.rest;restHide()}
+function stopRest(){clearInterval(restTimer);HOLD=null;restEnd=0;if(active)delete active.rest;barRender()}
 function startRest(sec){if(active&&active.past)return;HOLD=null;restEnd=Date.now()+sec*1000;restRang=0;if(active)active.rest=restEnd;runRest()}
 function runRest(){clearInterval(restTimer);restTick();restTimer=setInterval(restTick,500)}
 function restTick(){
-  const d=restEnd-Date.now(),left=Math.ceil(d/1000);if(left<-180||!active){clearInterval(restTimer);if(active)delete active.rest;restHide();return}
+  const d=restEnd-Date.now(),left=Math.ceil(d/1000);if(left<-180||!active){clearInterval(restTimer);restEnd=0;if(active)delete active.rest;barRender();return}
   if(left<=0&&restRang!==restEnd){restRang=restEnd;if(d>-3000)beep(2)}
-  const over=left<=0,k=(over?"o":"r")+(sndOn?1:0)+(F.game&&!over&&!mkOpen?1:0),el=restShow(over);
-  if(el.dataset.k!==k||!el.querySelector(".rt")){el.dataset.k=k;el.innerHTML=`<span class="rt" role="timer"></span>${over?"":`<button class="adj" data-act="rest-adj:-15" aria-label="15 seconds less rest">−15</button><button class="adj" data-act="rest-adj:15" aria-label="15 seconds more rest">+15</button>`}${F.game&&!over&&!mkOpen?'<button data-act="game-open" class="gm-play" aria-label="Play a game">🔎</button>':""}<button class="snd" data-act="rest-snd" aria-label="Sound ${sndOn?"on":"off"}">${sndOn?"🔔":"🔕"}</button><button data-act="rest-skip">${over?"OK":"Skip"}</button>`}
-  el.querySelector(".rt").textContent=over?`Go! +${mmss(-left)}`:`Rest ${mmss(left)}`;
+  const s=left<=0?"over":"rest";if($("#rest").dataset.s!==s)barRender();else barTime();
 }
 /* oefening op tijd: 5 s klaarzetten, aftellen, en per kant als het moet; daarna wordt de set vanzelf afgevinkt */
 function startHold(id,i){const ex=(aw().exercises||[]).find(e=>e.id===id),r=active.sets[id]&&active.sets[id][i];if(!ex||!r||r.done)return;const n=parseInt(r.r)||parseReps(ex.reps).min||30;
-  clearInterval(restTimer);HOLD={id,i,n,sides:perSide(ex)?2:1,side:1,ph:"ready",end:Date.now()+5000,last:0};holdTick();restTimer=setInterval(holdTick,200)}
-function holdTick(){const h=HOLD;if(!h||!active){clearInterval(restTimer);restHide();return}const left=Math.ceil((h.end-Date.now())/1000);
+  clearInterval(restTimer);restEnd=0;HOLD={id,i,n,sides:perSide(ex)?2:1,side:1,ph:"ready",end:Date.now()+5000,last:0};holdTick();restTimer=setInterval(holdTick,200)}
+function holdTick(){const h=HOLD;if(!h||!active){clearInterval(restTimer);barRender();return}const left=Math.ceil((h.end-Date.now())/1000);
   if(left<=0){
     if(h.ph==="ready"){h.ph="hold";h.end=Date.now()+h.n*1000;beep(1,1200)}
     else if(h.side<h.sides){h.side++;h.ph="ready";h.end=Date.now()+5000;beep(2)}
-    else{beep(2);clearInterval(restTimer);HOLD=null;restHide();const r=active.sets[h.id]&&active.sets[h.id][h.i];if(r&&!r.done){r.r=String(h.n);checkSet(h.id,h.i)}return}
+    else{beep(2);clearInterval(restTimer);HOLD=null;barRender();const r=active.sets[h.id]&&active.sets[h.id][h.i];if(r&&!r.done){r.r=String(h.n);checkSet(h.id,h.i)}return}
     return holdTick()}
   if(left<=3&&h.ph==="ready"&&left!==h.last){h.last=left;beep(1,660)}
-  const el=restShow(h.ph==="hold");if(el.dataset.k!=="hold"){el.dataset.k="hold";el.innerHTML=`<span class="rt" role="timer"></span><button data-act="hold-stop">Stop</button>`}
-  el.querySelector(".rt").textContent=(h.ph==="ready"?(h.side>1?"Switch side ":"Get ready "):h.sides>1?`Side ${h.side}: `:"Hold ")+mmss(left)}
-function stopHold(){const h=HOLD;HOLD=null;clearInterval(restTimer);restHide();if(!h||!active)return;const r=active.sets[h.id]&&active.sets[h.id][h.i];
+  const k=h.ph+h.side;if($("#rest").dataset.s!=="hold"||h.k!==k){h.k=k;barRender()}else barTime()}
+function holdText(){const h=HOLD,left=Math.max(0,Math.ceil((h.end-Date.now())/1000));return (h.ph==="ready"?(h.side>1?"Switch side ":"Get ready "):h.sides>1?`Side ${h.side}: `:"Hold ")+mmss(left)}
+function stopHold(){const h=HOLD;HOLD=null;clearInterval(restTimer);barRender();if(!h||!active)return;const r=active.sets[h.id]&&active.sets[h.id][h.i];
   if(h.ph==="hold"&&r&&!r.done){const got=Math.max(1,h.n-Math.ceil((h.end-Date.now())/1000));r.r=String(got);persist(true);render();toast(`You held ${got} s. Tick the set to save it.`)}}
 /* scherm aan laten tijdens de training (waar de browser dat kan) */
 let WL=null,wlBusy=false;
@@ -2159,6 +2171,13 @@ async function wake(){const want=!!active&&!active.past&&!preview&&view==="worko
   if(want&&!WL&&!wlBusy&&navigator.wakeLock){wlBusy=true;try{WL=await navigator.wakeLock.request("screen");WL.addEventListener("release",()=>{WL=null})}catch(e){WL=null}wlBusy=false}
   else if(!want&&WL){const l=WL;WL=null;try{await l.release()}catch(e){}}}
 setInterval(wake,60000);document.addEventListener("visibilitychange",wake);
+function showMenu(){const w=active&&workouts()[active.key];if(!w)return;const it=(act,t,sub)=>`<button class="cline" data-act="${act}"><span class="cn">${t}</span>${sub?`<span class="cs">${sub}</span>`:""}</button>`;
+  $("#mus").innerHTML=`<div class="sheetc"><div class="sheeth"><button class="btn small quiet" data-act="mus-x">← Back</button><h2>Menu</h2></div>
+  ${F.friends&&!preview&&!active.friend&&!active.past?it("mfriend","👋 Friend joining?"):""}
+  ${(w.exercises||[]).some(e=>e.short)&&F.short&&!active.past?it("mshort",active.short?"Do the full workout":"⚡ Make it short",active.short?"":"no time?"):""}
+  ${active.past?"":it("rest-snd",sndOn?"🔔 Beep after rest: on":"🔕 Beep after rest: off")}
+  ${it("mgo:home","Overview")}${it("mgo:progress","My progress")}${F.feedback?it("mgo:feedback","💬 Feedback"):""}
+  ${active.past?"":'<p class="muted small">Your workout keeps running. Tap the bar at the bottom to come back.</p>'}</div>`;$("#mus").hidden=false}
 function resumeRest(){if(active&&active.rest&&!active.past&&!HOLD&&active.rest>Date.now()-60000&&!restEnd){restEnd=active.rest;restRang=restEnd<Date.now()?restEnd:0;runRest()}}
 function checkSet(exId,i){
   const r=active&&active.sets[exId]&&active.sets[exId][i];if(!r)return;
@@ -2275,8 +2294,12 @@ document.addEventListener("click",e=>{
   else if(a==="focus"){if(!active)return;active.focus=x;moreOpen=null;persist();render();goTo(x)}
   else if(a==="hold")startHold(x,+y);
   else if(a==="hold-stop")stopHold();
+  else if(a==="menu")showMenu();
+  else if(a==="mgo"){$("#mus").hidden=true;view=x;finishing=false;render();scrollTo(0,0)}
+  else if(a==="mfriend"){$("#mus").hidden=true;frOpen=true;frPick=null;frName="";render();scrollTo(0,0)}
+  else if(a==="mshort"){$("#mus").hidden=true;active.short=!active.short;active.focus=null;syncRows();persist(true);render();toast(active.short?"Short version: the essentials only ⚡":"Full workout it is 💪")}
   else if(a==="rest-adj"){restEnd=Math.max(Date.now()+1000,restEnd+(+x)*1000);if(active)active.rest=restEnd;persist();restTick()}
-  else if(a==="rest-snd"){sndOn=!sndOn;try{localStorage.setItem("training-sound:"+SCOPE,sndOn?"1":"0")}catch(e){}if(sndOn)beep(1);restTick()}
+  else if(a==="rest-snd"){sndOn=!sndOn;try{localStorage.setItem("training-sound:"+SCOPE,sndOn?"1":"0")}catch(e){}if(sndOn)beep(1);showMenu()}
   else if(a==="lib"){libZone="all";showLib()}
   else if(a==="libz"){libZone=x;showLib()}
   else if(a==="lib-x"){$("#lib").hidden=true}
