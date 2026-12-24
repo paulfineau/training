@@ -245,7 +245,11 @@ body.training .tabs{display:none}body.training header{position:static}
 .rest{border-radius:18px;padding:8px 10px 8px 14px;align-items:center}.rest .bm{appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;flex:1;min-width:0;padding:2px 0;display:flex;flex-direction:column;cursor:pointer;min-height:42px;justify-content:center;border-radius:0}
 .rest .bm .rt{flex:none;font-size:18px;font-weight:700;line-height:1.25}.rest .bm .rt small{font-size:13px;font-weight:500;opacity:.75;margin-left:8px}.rest .bm .nx{font-size:13px;font-weight:500;line-height:1.3;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .rest.over .bm .nx{color:#fff}:root[data-theme="dark"] .rest.over .bm .nx{color:#10241b}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rest.over .bm .nx{color:#10241b}}
-body.training .rest{bottom:calc(10px + env(safe-area-inset-bottom,0px))}body.training{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}body.training .pet{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+/* de balk staat bovenaan vast (Paul, 24/12); titel en inhoud scrollen eronder door */
+.rest{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px));box-shadow:0 4px 16px rgba(0,0,0,.18)}
+body.resting{padding-top:calc(var(--barh,76px) + 12px);padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}body.resting header{position:static}
+body.resting::before{height:calc(8px + var(--barh,76px)/2 + env(safe-area-inset-top,0px));z-index:6}body.resting .toast{top:calc(var(--barh,76px) + 18px + env(safe-area-inset-top,0px))}
+body.training{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}body.training .pet{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .rest .bm .tot{opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
 .prog{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted);font-weight:600}.prog .bar{flex:1;height:8px}
 /* vriend mee */
@@ -1272,6 +1276,7 @@ function sbarInfo(){
 function barNext(){const i=sbarInfo();if(!i)return {t:"",end:""};if(!i.next)return {t:"All sets done. Finish below",end:""};
   const {ex,i:k,r,n}=i.next,kg=ex.bw?ru(String(r.r||ex.reps),isTimed(ex)):r.w!=null&&r.w!==""?`${r.w} kg × ${r.r||ex.reps}`:"";
   return {t:`Next: ${ex.name} · set ${k+1}/${n}${kg?" · "+kg:""}`,s:`${kg?kg+" · ":""}${ex.name}`,end:new Date(i.end).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}}
+let barH=76; /* grootste hoogte van de balk: zo verspringt de pagina niet tussen rust en geen rust */
 function barRender(){
   const el=$("#rest");if(!el)return;const on=mode!=="coach"&&active&&!active.past&&aw();
   if(!on){el.hidden=true;el.dataset.s="";document.body.classList.remove("resting");return}
@@ -1281,7 +1286,7 @@ function barRender(){
   const main=`<button class="bm" data-act="${s==="hold"&&!away?"nop":"gonext"}"><span class="rt" ${s==="idle"?'id="sbarT"':'role="timer"'}></span><span class="nx">${esc(sub)}</span>${s==="idle"?"":`<span class="nx tot"><span id="barTot"></span>${n.end?` · ends ~${n.end}`:""}</span>`}</button>`;
   const btns=s==="rest"?`<button class="adj" data-act="rest-adj:-15" aria-label="15 seconds less rest">−15</button><button class="adj" data-act="rest-adj:15" aria-label="15 seconds more rest">+15</button>${F.game&&!mkOpen?'<button data-act="game-open" class="gm-play" aria-label="Play a game">🔎</button>':""}<button data-act="rest-skip">Skip</button>`:s==="over"?`<button data-act="rest-skip">OK</button>`:s==="hold"?`<button data-act="hold-stop">Stop</button>`:n.end?`<span class="small" style="opacity:.8;padding-right:6px">Ends ~${n.end}</span>`:"";
   const h=main+btns;if(el._h!==h){el._h=h;el.innerHTML=h}
-  barTime();
+  barTime();const bh=el.offsetHeight;if(bh&&bh>(barH||0)){barH=bh;document.body.style.setProperty("--barh",bh+"px")}
 }
 function barTime(){const t=document.querySelector("#rest .rt");if(!t||!active)return;const s=$("#rest").dataset.s,left=Math.ceil((restEnd-Date.now())/1000);
   const x=s==="rest"?`Rest ${mmss(Math.max(0,left))}`:s==="over"?`Go! +${mmss(Math.max(0,-left))}`:s==="hold"&&HOLD?holdText():sbarT();if(t.textContent!==x)t.textContent=x;const q=document.getElementById("barTot");if(q){const y=(s==="idle"?"":"Total "+sbarT());if(q.textContent!==y)q.textContent=y}}
@@ -1765,7 +1770,7 @@ function unkeepExtra(id){
 /* naar een oefening scrollen en ze even laten oplichten */
 function goTo(id){
   if(view!=="workout"){view="workout";render()}const el=id?document.getElementById("ex-"+id):document.querySelector('[data-act="finish"],[data-act="save"]');if(!el)return;
-  const smooth=!matchMedia("(prefers-reduced-motion: reduce)").matches;scrollTo({top:Math.max(0,el.getBoundingClientRect().top+scrollY-14),behavior:smooth?"smooth":"auto"});
+  const smooth=!matchMedia("(prefers-reduced-motion: reduce)").matches;scrollTo({top:Math.max(0,el.getBoundingClientRect().top+scrollY-(($("#rest").hidden?0:$("#rest").offsetHeight+8)+14)),behavior:smooth?"smooth":"auto"});
   flashId=id;flashAt=Date.now();el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash");el.style.animationDelay="0s";setTimeout(()=>{if(Date.now()-flashAt>=1700)document.querySelectorAll(".flash").forEach(x=>x.classList.remove("flash"))},1800);
 }
 let flashId=null,flashAt=0; /* het scherm kan intussen hertekend worden: dan loopt het oplichten gewoon door */
@@ -2191,7 +2196,7 @@ function showMenu(){const w=active&&workouts()[active.key];if(!w)return;const it
   ${(w.exercises||[]).some(e=>e.short)&&F.short&&!active.past?it("mshort",active.short?"Do the full workout":"⚡ Make it short",active.short?"":"no time?"):""}
   ${active.past?"":it("rest-snd",sndOn?"🔔 Beep after rest: on":"🔕 Beep after rest: off")}
   ${it("mgo:home","Overview")}${it("mgo:progress","My progress")}${F.feedback?it("mgo:feedback","💬 Feedback"):""}
-  ${active.past?"":'<p class="muted small">Your workout keeps running. Tap the bar at the bottom to come back.</p>'}</div>`;$("#mus").hidden=false}
+  ${active.past?"":'<p class="muted small">Your workout keeps running. Tap the bar at the top to come back.</p>'}</div>`;$("#mus").hidden=false}
 function resumeRest(){if(active&&active.rest&&!active.past&&!HOLD&&active.rest>Date.now()-60000&&!restEnd){restEnd=active.rest;restRang=restEnd<Date.now()?restEnd:0;runRest()}}
 function checkSet(exId,i){
   const r=active&&active.sets[exId]&&active.sets[exId][i];if(!r)return;
